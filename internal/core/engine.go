@@ -26,7 +26,7 @@ var defaultSimHashSeed = []byte("lsm-kv-engine-simhash-seed-v1")
 func NewEngine() (*Engine, error) {
 	dataDir := config.GetSettings().SavePath
 	if err := os.MkdirAll(dataDir, 0755); err != nil {
-		return nil, err
+		return nil, apperr.Wrap(apperr.CodeInternal, "engine.NewEngine", err)
 	}
 
 	backupManager, err := backup.NewBackupManager()
@@ -289,14 +289,14 @@ func (engine *Engine) ClearAll(forBackup bool) error {
 func clearDataDir(dataDir string) error {
 	entries, err := os.ReadDir(dataDir)
 	if err != nil {
-		return err
+		return apperr.Wrap(apperr.CodeInternal, "engine.clearDataDir", err)
 	}
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dataDir, entry.Name())); err != nil {
-			return err
+			return apperr.Wrap(apperr.CodeInternal, "engine.clearDataDir", err)
 		}
 	}
 	return nil

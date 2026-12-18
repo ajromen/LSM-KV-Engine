@@ -1,10 +1,9 @@
 package core
 
 import (
-	"fmt"
-
 	"github.com/ajromen/LSM-KV-Engine/internal/iterator"
 	"github.com/ajromen/LSM-KV-Engine/internal/merge"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 // ScanResult is a single key-value pair returned from scan operations
@@ -17,7 +16,7 @@ type ScanResult struct {
 // pageNumber is 0-based, pageSize is the number of records per page
 func (engine *Engine) RangeScan(lower, upper string, pageNumber, pageSize int) ([]ScanResult, error) {
 	if pageSize <= 0 {
-		return nil, fmt.Errorf("pageSize must be > 0")
+		return nil, apperr.New(apperr.CodeInvalidArgument, "engine.RangeScan", "pageSize must be > 0")
 	}
 
 	it, err := engine.lsm.NewRangeIterator([]byte(lower), []byte(upper))
@@ -48,6 +47,10 @@ func (engine *Engine) RangeScan(lower, upper string, pageNumber, pageSize int) (
 		it.Next()
 	}
 
+	if err := it.Err(); err != nil {
+		return nil, err
+	}
+
 	return results, nil
 }
 
@@ -55,7 +58,7 @@ func (engine *Engine) RangeScan(lower, upper string, pageNumber, pageSize int) (
 // pageNumber is 0-based, pageSize is the number of records per page
 func (engine *Engine) PrefixScan(prefix string, pageNumber, pageSize int) ([]ScanResult, error) {
 	if pageSize <= 0 {
-		return nil, fmt.Errorf("pageSize must be > 0")
+		return nil, apperr.New(apperr.CodeInvalidArgument, "engine.PrefixScan", "pageSize must be > 0")
 	}
 
 	it, err := engine.lsm.NewPrefixIterator([]byte(prefix))
@@ -86,12 +89,24 @@ func (engine *Engine) PrefixScan(prefix string, pageNumber, pageSize int) ([]Sca
 		it.Next()
 	}
 
+	if err := it.Err(); err != nil {
+		return nil, err
+	}
+
 	return results, nil
 }
 
 // ActiveIterator holds an open interactive iterator session
 type ActiveIterator struct {
 	it iterator.Iterator[iterator.Entry]
+}
+
+// Err returns any deferred error reported by the underlying iterator.
+func (a *ActiveIterator) Err() error {
+	if a == nil {
+		return nil
+	}
+	return iterator.ErrOf(a.it)
 }
 
 // Next returns current entry and advances. Returns false if exhausted

@@ -9,7 +9,10 @@ import (
 
 func TestDictEncoderBasic(t *testing.T) {
 	t.Log("---- DICT ENCODER BASIC TEST ----")
-	enc := NewDictEncoder(nil)
+	enc, err := NewDictEncoder(nil)
+	if err != nil {
+		t.Fatalf("NewDictEncoder: %v", err)
+	}
 	keys := [][]byte{
 		[]byte("apple"),
 		[]byte("banana"),
@@ -36,8 +39,14 @@ func TestDictEncoderBasic(t *testing.T) {
 
 	// Encode/decode
 	for _, k := range keys {
-		encBytes := enc.Encode(k)
-		decKey := enc.Decode(encBytes)
+		encBytes, err := enc.Encode(k)
+		if err != nil {
+			t.Fatalf("Encode(%s): %v", k, err)
+		}
+		decKey, err := enc.Decode(encBytes)
+		if err != nil {
+			t.Fatalf("Decode(%s): %v", k, err)
+		}
 		if !bytes.Equal([]byte(decKey), k) {
 			t.Fatalf("expected decoded key %s, got %s", k, decKey)
 		}
@@ -46,7 +55,10 @@ func TestDictEncoderBasic(t *testing.T) {
 
 func TestDictEncoderBitWidth(t *testing.T) {
 	t.Log("---- DICT ENCODER BITWIDTH TEST ----")
-	enc := NewDictEncoder(nil)
+	enc, err := NewDictEncoder(nil)
+	if err != nil {
+		t.Fatalf("NewDictEncoder: %v", err)
+	}
 	for i := 0; i < 16; i++ {
 		enc.AddToDict([]byte(fmt.Sprintf("%d", i)))
 	}
@@ -64,7 +76,10 @@ func TestDictEncoderBitWidth(t *testing.T) {
 
 func TestDictEncoderBuildDictionary(t *testing.T) {
 	t.Log("---- DICT ENCODER BUILD DICTIONARY TEST ----")
-	enc := NewDictEncoder(nil)
+	enc, err := NewDictEncoder(nil)
+	if err != nil {
+		t.Fatalf("NewDictEncoder: %v", err)
+	}
 	keys := [][]byte{
 		[]byte("dog"),
 		[]byte("cat"),
@@ -84,7 +99,10 @@ func TestDictEncoderBuildDictionary(t *testing.T) {
 
 func TestDictEncoderSaveLoad(t *testing.T) {
 	t.Log("---- DICT ENCODER SAVE/LOAD TEST ----")
-	enc := NewDictEncoder(nil)
+	enc, err := NewDictEncoder(nil)
+	if err != nil {
+		t.Fatalf("NewDictEncoder: %v", err)
+	}
 	keys := [][]byte{
 		[]byte("red"),
 		[]byte("green"),
@@ -95,7 +113,10 @@ func TestDictEncoderSaveLoad(t *testing.T) {
 	}
 	data := enc.SaveDict()
 
-	enc2 := NewDictEncoder(data)
+	enc2, err := NewDictEncoder(data)
+	if err != nil {
+		t.Fatalf("NewDictEncoder(data): %v", err)
+	}
 	if enc2.Size() != len(keys) {
 		t.Fatalf("expected size %d after load, got %d", len(keys), enc2.Size())
 	}
@@ -118,7 +139,10 @@ func TestDictEncoderFileIO(t *testing.T) {
 	}
 	defer os.Remove(tmpFile.Name())
 
-	enc := NewDictEncoder(nil)
+	enc, err := NewDictEncoder(nil)
+	if err != nil {
+		t.Fatalf("NewDictEncoder: %v", err)
+	}
 	keys := [][]byte{
 		[]byte("one"),
 		[]byte("two"),
@@ -133,7 +157,10 @@ func TestDictEncoderFileIO(t *testing.T) {
 	}
 
 	size := len(enc.SaveDict())
-	enc2 := NewDictEncoder(nil)
+	enc2, err := NewDictEncoder(nil)
+	if err != nil {
+		t.Fatalf("NewDictEncoder: %v", err)
+	}
 	if err := enc2.ReadDictFromFile(tmpFile, 0, size); err != nil {
 		t.Fatalf("failed to read dictionary from file: %v", err)
 	}

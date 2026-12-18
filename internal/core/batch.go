@@ -6,6 +6,7 @@ import (
 	"github.com/ajromen/LSM-KV-Engine/internal/enums"
 	"github.com/ajromen/LSM-KV-Engine/internal/token_bucket"
 	"github.com/ajromen/LSM-KV-Engine/internal/wal"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 type KeyValue struct {
@@ -22,10 +23,10 @@ func (engine *Engine) BatchWrite(pairs []KeyValue) error {
 	}
 	for i, kv := range pairs {
 		if len(kv.Key) == 0 {
-			return fmt.Errorf("batch write: empty key at index %d", i)
+			return apperr.New(apperr.CodeInvalidArgument, "engine.BatchWrite", "empty key at index %d", i)
 		}
 		if string(kv.Key) == token_bucket.InternalKey {
-			return fmt.Errorf("batch write: reserved key at index %d", i)
+			return apperr.New(apperr.CodeInvalidArgument, "engine.BatchWrite", "reserved key at index %d", i)
 		}
 	}
 	seqIds := make([]uint64, len(pairs))
@@ -43,7 +44,7 @@ func (engine *Engine) BatchWrite(pairs []KeyValue) error {
 		}
 	}
 	if err := engine.wal.BatchWrite(ops); err != nil {
-		return fmt.Errorf("batch write: WAL failed, nothing applied: %w", err)
+		return apperr.Wrapf(apperr.CodeInternal, "engine.BatchWrite", err, "WAL failed, nothing applied")
 	}
 	applied := 0
 	var applyErr error
@@ -54,7 +55,10 @@ func (engine *Engine) BatchWrite(pairs []KeyValue) error {
 			}
 		}()
 		for i, kv := range pairs {
-			engine.lsm.Put(kv.Key, kv.Value, seqIds[i], enums.OpTypePut)
+			if err := engine.lsm.Put(kv.Key, kv.Value, seqIds[i], enums.OpTypePut); err != nil {
+				applyErr = err
+				return
+			}
 			applied++
 		}
 	}()
@@ -63,7 +67,7 @@ func (engine *Engine) BatchWrite(pairs []KeyValue) error {
 		for i := 0; i < applied; i++ {
 			engine.lsm.Remove(pairs[i].Key, seqIds[i])
 		}
-		return fmt.Errorf("batch write: partial apply rolled back (%d/%d): %w", applied, len(pairs), applyErr)
+		return apperr.Wrapf(apperr.CodeInternal, "engine.BatchWrite", applyErr, "partial apply rolled back (%d/%d)", applied, len(pairs))
 	}
 
 	for _, kv := range pairs {
@@ -81,10 +85,10 @@ func (engine *Engine) BatchDelete(keys [][]byte) error {
 	}
 	for i, key := range keys {
 		if len(key) == 0 {
-			return fmt.Errorf("batch delete: empty key at index %d", i)
+			return apperr.New(apperr.CodeInvalidArgument, "engine.BatchDelete", "empty key at index %d", i)
 		}
 		if string(key) == token_bucket.InternalKey {
-			return fmt.Errorf("batch delete: reserved key at index %d", i)
+			return apperr.New(apperr.CodeInvalidArgument, "engine.BatchDelete", "reserved key at index %d", i)
 		}
 	}
 
@@ -104,7 +108,7 @@ func (engine *Engine) BatchDelete(keys [][]byte) error {
 		}
 	}
 	if err := engine.wal.BatchWrite(ops); err != nil {
-		return fmt.Errorf("batch delete: WAL failed, nothing applied: %w", err)
+		return apperr.Wrapf(apperr.CodeInternal, "engine.BatchDelete", err, "WAL failed, nothing applied")
 	}
 
 	applied := 0
@@ -116,7 +120,10 @@ func (engine *Engine) BatchDelete(keys [][]byte) error {
 			}
 		}()
 		for i, key := range keys {
-			engine.lsm.Put(key, nil, seqIds[i], enums.OpTypeDel)
+			if err := engine.lsm.Put(key, nil, seqIds[i], enums.OpTypeDel); err != nil {
+				applyErr = err
+				return
+			}
 			applied++
 		}
 	}()
@@ -125,7 +132,7 @@ func (engine *Engine) BatchDelete(keys [][]byte) error {
 		for i := 0; i < applied; i++ {
 			engine.lsm.Remove(keys[i], seqIds[i])
 		}
-		return fmt.Errorf("batch delete: partial apply rolled back (%d/%d): %w", applied, len(keys), applyErr)
+		return apperr.Wrapf(apperr.CodeInternal, "engine.BatchDelete", applyErr, "partial apply rolled back (%d/%d)", applied, len(keys))
 	}
 
 	for _, key := range keys {

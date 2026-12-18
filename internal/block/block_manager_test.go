@@ -11,7 +11,10 @@ import (
 func TestReadWrite(t *testing.T) {
 	dir := t.TempDir()
 	filePath := filepath.Join(dir, "data.bin")
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	cfg.BlockManager.BlockCacheMaxBlocks = 10
 	config.TESTSetSettings(cfg)
 
@@ -42,7 +45,10 @@ func TestCache(t *testing.T) {
 	dir := t.TempDir()
 	filePath := filepath.Join(dir, "cache.bin")
 
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	cfg.BlockManager.BlockCacheMaxBlocks = 1
 	config.TESTSetSettings(cfg)
 	bm := NewBlockManager(4)
@@ -58,12 +64,12 @@ func TestCache(t *testing.T) {
 		t.Fatalf("Write failed: %v", err)
 	}
 
-	_, err := bm.Read(key)
+	_, err = bm.Read(key)
 	if err != nil {
 		t.Fatalf("Read failed: %v", err)
 	}
 
-	if err := os.Remove(filePath); err != nil {
+	if err = os.Remove(filePath); err != nil {
 		t.Fatalf("Remove failed: %v", err)
 	}
 
@@ -81,7 +87,10 @@ func TestWriteAt(t *testing.T) {
 	dir := t.TempDir()
 	filePath := filepath.Join(dir, "writeat.bin")
 
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	cfg.BlockManager.BlockCacheMaxBlocks = 10
 	config.TESTSetSettings(cfg)
 	bm := NewBlockManager(4)
@@ -116,7 +125,10 @@ func TestWriteAt(t *testing.T) {
 func TestInvalidBlockSize(t *testing.T) {
 	dir := t.TempDir()
 	filePath := filepath.Join(dir, "invalid.bin")
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	cfg.BlockManager.BlockCacheMaxBlocks = 10
 	config.TESTSetSettings(cfg)
 
@@ -127,7 +139,7 @@ func TestInvalidBlockSize(t *testing.T) {
 		Offset:   0,
 	}
 
-	err := bm.Write(key, []byte("0123456"))
+	err = bm.Write(key, []byte("0123456"))
 	if err == nil {
 		t.Fatalf("expected error for invalid block size")
 	}

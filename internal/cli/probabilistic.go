@@ -67,7 +67,10 @@ func handleBFDelete(e *core.Engine, p []string) {
 		PrintError("Usage: bf-delete <name>")
 		return
 	}
-	e.BFDelete(p[1])
+	if err := e.BFDelete(p[1]); err != nil {
+		PrintError(fmt.Sprint("bf-delete:", err))
+		return
+	}
 	PrintSuccess(fmt.Sprintf("BloomFilter '%s' deleted", p[1]))
 }
 
@@ -114,7 +117,10 @@ func handleCMSDelete(e *core.Engine, p []string) {
 		PrintError("Usage: cms-delete <name>")
 		return
 	}
-	e.CMSDelete(p[1])
+	if err := e.CMSDelete(p[1]); err != nil {
+		PrintError(fmt.Sprint("cms-delete:", err))
+		return
+	}
 	PrintSuccess(fmt.Sprintf("CountMinSketch '%s' deleted", p[1]))
 }
 
@@ -162,7 +168,10 @@ func handleHLLDelete(e *core.Engine, p []string) {
 		PrintError("Usage: hll-delete <name>")
 		return
 	}
-	e.HLLDelete(p[1])
+	if err := e.HLLDelete(p[1]); err != nil {
+		PrintError(fmt.Sprint("hll-delete:", err))
+		return
+	}
 	PrintSuccess(fmt.Sprintf("HyperLogLog '%s' deleted", p[1]))
 }
 
@@ -197,6 +206,9 @@ func handleSHDelete(e *core.Engine, p []string) {
 		PrintError("Usage: sh-delete <name>")
 		return
 	}
-	e.SimHashDelete(p[1])
+	if err := e.SimHashDelete(p[1]); err != nil {
+		PrintError(fmt.Sprint("sh-delete:", err))
+		return
+	}
 	PrintSuccess(fmt.Sprintf("SimHash '%s' deleted", p[1]))
 }
