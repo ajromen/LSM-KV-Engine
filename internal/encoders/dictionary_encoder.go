@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"os"
 	"sort"
+
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 // DictEncoder implements a simple dictionary-based encoding scheme
@@ -17,13 +19,15 @@ type DictEncoder struct {
 }
 
 // NewDictEncoder creates a new DictEncoder, optionally loading from a raw byte dictionary
-func NewDictEncoder(rawDict []byte) *DictEncoder {
+func NewDictEncoder(rawDict []byte) (*DictEncoder, error) {
 	de := &DictEncoder{
 		dictionary: make(map[string]uint64),
 		keys:       make([]string, 0),
 	}
-	de.LoadDict(rawDict)
-	return de
+	if err := de.LoadDict(rawDict); err != nil {
+		return nil, err
+	}
+	return de, nil
 }
 
 // Keys returns all keys that are in dictionary
@@ -73,11 +77,11 @@ func (de *DictEncoder) AddToDict(key []byte) (uint64, bool) {
 }
 
 // Encode converts a key into its compact binary representation based on bitWidth
-func (de *DictEncoder) Encode(key []byte) []byte {
+func (de *DictEncoder) Encode(key []byte) ([]byte, error) {
 	keyStr := string(key)
 	idx, ok := de.dictionary[keyStr]
 	if !ok {
-		panic("Not found ")
+		return nil, apperr.New(apperr.CodeInvalidArgument, "dict.Encode", "key %q is not in the dictionary", keyStr)
 	}
 	bitWidth := de.bitWidth
 	outSize := (bitWidth + 7) / 8
@@ -90,15 +94,15 @@ func (de *DictEncoder) Encode(key []byte) []byte {
 		out[outSize-1] &= (1 << (8 - extraBits)) - 1
 	}
 
-	return out
+	return out, nil
 }
 
 // Decode converts a binary representation back to its original key
-func (de *DictEncoder) Decode(encoded []byte) string {
+func (de *DictEncoder) Decode(encoded []byte) (string, error) {
 	bw := de.bitWidth
 	outSize := int((bw + 7) / 8)
 	if len(encoded) < outSize {
-		panic("encoded too short")
+		return "", apperr.New(apperr.CodeCorruption, "dict.Decode", "encoded key is too short")
 	}
 	idx := uint64(0)
 	for i := 0; i < outSize; i++ {
@@ -109,16 +113,19 @@ func (de *DictEncoder) Decode(encoded []byte) string {
 		idx &= 1<<bw - 1
 	}
 	if idx >= uint64(len(de.keys)) {
-		panic("decoded index out of range")
+		return "", apperr.New(apperr.CodeCorruption, "dict.Decode", "decoded index %d is out of range", idx)
 	}
-	return de.keys[idx]
+	return de.keys[idx], nil
 }
 
 // LoadDict loads dictionary from sstable footer
 // dictionary in sstable footer has format bitWidth(2 bytes) + keyLen + key + idx
-func (de *DictEncoder) LoadDict(dict []byte) {
+func (de *DictEncoder) LoadDict(dict []byte) error {
 	if len(dict) == 0 {
-		return
+		return nil
+	}
+	if len(dict) < 2 {
+		return apperr.New(apperr.CodeCorruption, "dict.LoadDict", "dictionary is too short")
 	}
 	pos := 0
 	bitWidth := binary.LittleEndian.Uint16(dict[0:2])
@@ -127,19 +134,23 @@ func (de *DictEncoder) LoadDict(dict []byte) {
 	for pos < len(dict) {
 		keyLen, n := binary.Uvarint(dict[pos:])
 		if n <= 0 {
-			panic("invalid varint for keylen")
+			return apperr.New(apperr.CodeCorruption, "dict.LoadDict", "invalid varint for key length")
 		}
 		pos += n
+		if pos+int(keyLen) > len(dict) {
+			return apperr.New(apperr.CodeCorruption, "dict.LoadDict", "key length exceeds dictionary bounds")
+		}
 		key := string(dict[pos : pos+int(keyLen)])
 		pos += int(keyLen)
 		de.keys = append(de.keys, key)
 		idx, n := binary.Uvarint(dict[pos:])
 		if n <= 0 {
-			panic("invalid varint for idx")
+			return apperr.New(apperr.CodeCorruption, "dict.LoadDict", "invalid varint for index")
 		}
 		pos += n
 		de.dictionary[key] = idx
 	}
+	return nil
 }
 
 // SaveDict serializes the dictionary into a byte slice
@@ -222,6 +233,5 @@ func (de *DictEncoder) ReadDictFromFile(f *os.File, offset int64, size int) erro
 	if _, err := f.ReadAt(data, offset); err != nil {
 		return err
 	}
-	de.LoadDict(data)
-	return nil
+	return de.LoadDict(data)
 }

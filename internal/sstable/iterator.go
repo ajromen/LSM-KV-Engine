@@ -66,6 +66,7 @@ func (s *sstableBlockSource) blockIteratorRaw(n int) (*DataBlockIteratorRaw, err
 // SSTableIteratorRaw iterates over all records in an SSTable at raw level
 // exposing all records including tombstones and older versions of same key
 type SSTableIteratorRaw struct {
+	iterator.Unsupported
 	src       *sstableBlockSource
 	blockIdx  int
 	blockIter *DataBlockIteratorRaw
@@ -198,7 +199,17 @@ func (it *SSTableIteratorRaw) Next() {
 }
 
 func (it *SSTableIteratorRaw) Prev() {
-	panic("SSTableIteratorRaw: Prev not implemented")
+	it.Fail("SSTableIteratorRaw.Prev")
+}
+
+func (it *SSTableIteratorRaw) Err() error {
+	if err := it.Unsupported.Err(); err != nil {
+		return err
+	}
+	if it.blockIter == nil {
+		return nil
+	}
+	return it.blockIter.Err()
 }
 
 // advanceBlock moves forward until a block with at least one record is found.
@@ -283,6 +294,7 @@ func (it *SSTableIteratorRaw) Value() Record { return *it.current }
 // filtering -> skipping older versions of the same key and if the newest version of key is tombstone skip that key completely
 // it uses raw sstable iterator and its method but has a special method called advance
 type SSTableIterator struct {
+	iterator.Unsupported
 	raw     *SSTableIteratorRaw
 	current *Record
 	valid   bool
@@ -343,7 +355,17 @@ func (it *SSTableIterator) Next() {
 }
 
 func (it *SSTableIterator) Prev() {
-	panic("SSTableIterator: Prev not implemented")
+	it.Fail("SSTableIterator.Prev")
+}
+
+func (it *SSTableIterator) Err() error {
+	if err := it.Unsupported.Err(); err != nil {
+		return err
+	}
+	if it.raw == nil {
+		return nil
+	}
+	return it.raw.Err()
 }
 
 // advance skips tombstones and duplicate keys.
@@ -374,6 +396,7 @@ func (it *SSTableIterator) Value() Record { return *it.current }
 // SSTableMergeIteratorRaw merges multiple SSTableIteratorRaw instances using a merge structure
 // it produces records in sorted order across all SSTables
 type SSTableMergeIteratorRaw struct {
+	iterator.Unsupported
 	structure structures.MergeStructure[Record]
 	current   *Record
 	valid     bool
@@ -443,7 +466,22 @@ func (m *SSTableMergeIteratorRaw) Next() {
 }
 
 func (m *SSTableMergeIteratorRaw) Prev() {
-	panic("SSTableMergeIteratorRaw: Prev not implemented")
+	m.Fail("SSTableMergeIteratorRaw.Prev")
+}
+
+func (m *SSTableMergeIteratorRaw) Err() error {
+	if err := m.Unsupported.Err(); err != nil {
+		return err
+	}
+	if m == nil || m.structure == nil {
+		return nil
+	}
+	for _, it := range m.structure.Iterators() {
+		if err := iterator.ErrOf(it); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (m *SSTableMergeIteratorRaw) syncFromWinner() {
@@ -461,6 +499,7 @@ func (m *SSTableMergeIteratorRaw) syncFromWinner() {
 // SSTableMergeIterator uses SSTableMergeIteratorRaw logic and has special method advance for filtering
 // filtering -> skipping older versions of the same key and if the newest version of key is tombstone skip that key completely
 type SSTableMergeIterator struct {
+	iterator.Unsupported
 	raw     *SSTableMergeIteratorRaw
 	current *Record
 	valid   bool
@@ -537,7 +576,17 @@ func (m *SSTableMergeIterator) Next() {
 }
 
 func (m *SSTableMergeIterator) Prev() {
-	panic("SSTableMergeIterator: Prev not implemented")
+	m.Fail("SSTableMergeIterator.Prev")
+}
+
+func (m *SSTableMergeIterator) Err() error {
+	if err := m.Unsupported.Err(); err != nil {
+		return err
+	}
+	if m == nil || m.raw == nil {
+		return nil
+	}
+	return m.raw.Err()
 }
 
 func (m *SSTableMergeIterator) skipCurrentKey() {
@@ -587,6 +636,7 @@ func (w *sstableIteratorSeekWrapper) SeekToLast()   { w.inner.SeekToLast() }
 func (w *sstableIteratorSeekWrapper) Next()         { w.inner.Next() }
 func (w *sstableIteratorSeekWrapper) Key() Record   { return w.inner.Key() }
 func (w *sstableIteratorSeekWrapper) Seek(r Record) { w.inner.Seek(r) }
+func (w *sstableIteratorSeekWrapper) Err() error     { return w.inner.Err() }
 
 // emptyEntryIterator is an always-invalid iterator returned when no readers match
 type emptyEntryIterator struct{}
@@ -599,3 +649,4 @@ func (e emptyEntryIterator) Next()                 {}
 func (e emptyEntryIterator) Prev()                 {}
 func (e emptyEntryIterator) Key() iterator.Entry   { return iterator.Entry{} }
 func (e emptyEntryIterator) Value() iterator.Entry { return iterator.Entry{} }
+func (e emptyEntryIterator) Err() error             { return nil }

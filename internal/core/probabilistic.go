@@ -8,6 +8,7 @@ import (
 	"github.com/ajromen/LSM-KV-Engine/internal/enums"
 	"github.com/ajromen/LSM-KV-Engine/internal/merge"
 	"github.com/ajromen/LSM-KV-Engine/internal/probabilistics"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 // ---- BloomFilter ----
@@ -30,8 +31,7 @@ func (engine *Engine) BFCreate(name string, expectedElements uint, falsePositive
 	}
 
 	engine.lsm.SnapshotProbKey(key)
-	engine.probPut(key, merge.WrapBaseState(data), enums.OpTypeMerge)
-	return nil
+	return engine.probPut(key, merge.WrapBaseState(data), enums.OpTypeMerge)
 }
 
 func (engine *Engine) BFAdd(name string, element []byte) error {
@@ -42,8 +42,7 @@ func (engine *Engine) BFAdd(name string, element []byte) error {
 	}
 
 	operand := merge.WrapOperand(merge.OpAdd, element)
-	engine.probPut(key, operand, enums.OpTypeMerge)
-	return nil
+	return engine.probPut(key, operand, enums.OpTypeMerge)
 }
 
 func (engine *Engine) BFContains(name string, element []byte) (bool, error) {
@@ -93,8 +92,7 @@ func (engine *Engine) CMSCreate(name string) error {
 	}
 
 	engine.lsm.SnapshotProbKey(key)
-	engine.probPut(key, merge.WrapBaseState(buf.Bytes()), enums.OpTypeMerge)
-	return nil
+	return engine.probPut(key, merge.WrapBaseState(buf.Bytes()), enums.OpTypeMerge)
 }
 
 func (engine *Engine) CMSAdd(name string, event []byte) error {
@@ -105,8 +103,7 @@ func (engine *Engine) CMSAdd(name string, event []byte) error {
 	}
 
 	operand := merge.WrapOperand(merge.OpAdd, event)
-	engine.probPut(key, operand, enums.OpTypeMerge)
-	return nil
+	return engine.probPut(key, operand, enums.OpTypeMerge)
 }
 
 func (engine *Engine) CMSFrequency(name string, event []byte) (uint, error) {
@@ -154,8 +151,7 @@ func (engine *Engine) HLLCreate(name string) error {
 	}
 
 	engine.lsm.SnapshotProbKey(key)
-	engine.probPut(key, merge.WrapBaseState(data), enums.OpTypeMerge)
-	return nil
+	return engine.probPut(key, merge.WrapBaseState(data), enums.OpTypeMerge)
 }
 
 func (engine *Engine) HLLAdd(name string, element []byte) error {
@@ -166,8 +162,7 @@ func (engine *Engine) HLLAdd(name string, element []byte) error {
 	}
 
 	operand := merge.WrapOperand(merge.OpAdd, element)
-	engine.probPut(key, operand, enums.OpTypeMerge)
-	return nil
+	return engine.probPut(key, operand, enums.OpTypeMerge)
 }
 
 func (engine *Engine) HLLCardinality(name string) (uint64, error) {

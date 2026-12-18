@@ -14,6 +14,7 @@ import (
 	"github.com/ajromen/LSM-KV-Engine/internal/enums"
 	"github.com/ajromen/LSM-KV-Engine/internal/sstable"
 	"github.com/ajromen/LSM-KV-Engine/internal/wal"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 type FullBackup struct {
@@ -21,7 +22,7 @@ type FullBackup struct {
 }
 
 // leave saveDirectory as nil if directory doesnt exist yet
-func NewFullBackup(saveDirectory *string) *FullBackup {
+func NewFullBackup(saveDirectory *string) (*FullBackup, error) {
 	settings := config.GetSettings()
 	var info BackupInfo
 
@@ -43,13 +44,13 @@ func NewFullBackup(saveDirectory *string) *FullBackup {
 		err := info.LoadFromFile(path.Join(*saveDirectory, InfoFileName))
 		info.SaveDirectory = *saveDirectory
 		if err != nil {
-			panic(err)
+			return nil, apperr.Wrap(apperr.CodeInternal, "backup.NewFullBackup", err)
 		}
 	}
 
 	return &FullBackup{
 		info: info,
-	}
+	}, nil
 }
 
 func (f *FullBackup) Backup(manifest sstable.Manifest, walManifest wal.WALManifest) error {

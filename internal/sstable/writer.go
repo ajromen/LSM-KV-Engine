@@ -49,7 +49,10 @@ func NewSSTableWriter(filePath string, blockManager *block.BlockManager, expecte
 		return nil, err
 	}
 	if cfg == nil {
-		cfg = config.NewDefaultConfig()
+		cfg, err = config.NewDefaultConfig()
+		if err != nil {
+			return nil, err
+		}
 	}
 	var filterSegment *FilterSegment
 	if expectedElements > 0 {

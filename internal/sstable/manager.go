@@ -18,6 +18,7 @@ import (
 	"github.com/ajromen/LSM-KV-Engine/internal/shared"
 	"github.com/ajromen/LSM-KV-Engine/internal/ttl"
 	"github.com/ajromen/LSM-KV-Engine/internal/utils"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 type Layer struct {
@@ -71,7 +72,7 @@ type SSTableManager struct {
 	snapshotKeys    map[string]struct{}
 }
 
-func NewSSTableManager(dataDir string) *SSTableManager {
+func NewSSTableManager(dataDir string) (*SSTableManager, error) {
 	manager := &SSTableManager{
 		dataDir: dataDir,
 		Layers:  make([]*Layer, 0),
@@ -80,19 +81,19 @@ func NewSSTableManager(dataDir string) *SSTableManager {
 	blockSize := config.GetSettings().SSTable.DataSegment.BlockSize
 	manifest, err := NewManifest(dataDir)
 	if err != nil {
-		panic(err)
+		return nil, apperr.Wrap(apperr.CodeInternal, "sstable.NewSSTableManager", err)
 	}
 	manager.Manifest = manifest
 	manager.blockManager = block.NewBlockManager(blockSize)
 	manager.snapshotKeys = make(map[string]struct{})
 	num, err := manager.LoadExistingSSTables()
 	if err != nil {
-		panic(fmt.Errorf("failed to load existing sstables: %v", err))
+		return nil, apperr.Wrapf(apperr.CodeInternal, "sstable.NewSSTableManager", err, "failed to load existing sstables")
 	}
 	if config.GetSettings().Debug {
 		fmt.Printf("Loaded %d sstables \n", num)
 	}
-	return manager
+	return manager, nil
 }
 
 // takes sstable names from Manifest and loads them
