@@ -51,6 +51,11 @@ export function Terminal() {
         bottomRef.current?.scrollIntoView({block: "end"});
     }, [entries, busy, input]);
 
+    useEffect(() => {
+        fetch(`${API_URL}/healthz`, {mode: "no-cors"}).catch(() => {
+        });
+    }, []);
+
 
     useEffect(() => {
         if (!busy) inputRef.current?.focus();
