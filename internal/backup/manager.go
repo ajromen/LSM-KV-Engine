@@ -9,6 +9,7 @@ import (
 	"github.com/ajromen/LSM-KV-Engine/internal/enums"
 	"github.com/ajromen/LSM-KV-Engine/internal/sstable"
 	"github.com/ajromen/LSM-KV-Engine/internal/wal"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 type BackupManager struct {
@@ -40,13 +41,19 @@ func NewBackupManager() (*BackupManager, error) {
 func (bm *BackupManager) restoreManagerFromManifest() error {
 	for _, entry := range bm.Manifest.Backups {
 		var backup IBackup
+		var err error
 		switch entry.Type {
 		case enums.FullBackup:
-			backup = NewFullBackup(&entry.BackupDirectory)
+			backup, err = NewFullBackup(&entry.BackupDirectory)
 		case enums.IncrementalBackup:
-			backup = NewIncrementalBackup(&entry.BackupDirectory, nil)
+			backup, err = NewIncrementalBackup(&entry.BackupDirectory, nil)
 		case enums.Checkpoint:
-			backup = NewCheckpoint(&entry.BackupDirectory)
+			backup, err = NewCheckpoint(&entry.BackupDirectory)
+		default:
+			return apperr.New(apperr.CodeInvalidArgument, "backup.load", "unknown backup type: %d", entry.Type)
+		}
+		if err != nil {
+			return err
 		}
 		b := backup
 		bm.Backups[b.GetId()] = &b
@@ -67,21 +74,25 @@ func (bm *BackupManager) restoreManagerFromManifest() error {
 
 func (bm *BackupManager) CreateBackup(manifest sstable.Manifest, walManifest wal.WALManifest, backupType enums.BackupType) (string, error) {
 	var backup IBackup
+	var err error
 	switch backupType {
 	case enums.IncrementalBackup:
 		if bm.LastBackup == nil {
-			backup = NewFullBackup(nil)
+			backup, err = NewFullBackup(nil)
 			break
 		}
-		backup = NewIncrementalBackup(nil, bm.LastBackup)
+		backup, err = NewIncrementalBackup(nil, bm.LastBackup)
 	case enums.FullBackup:
-		backup = NewFullBackup(nil)
+		backup, err = NewFullBackup(nil)
 	case enums.Checkpoint:
-		backup = NewCheckpoint(nil)
+		backup, err = NewCheckpoint(nil)
 	default:
-		return "", fmt.Errorf("unknown backup type: %d", backupType)
+		return "", apperr.New(apperr.CodeInvalidArgument, "backup.create", "unknown backup type: %d", backupType)
 	}
-	err := backup.Backup(manifest, walManifest)
+	if err != nil {
+		return "", err
+	}
+	err = backup.Backup(manifest, walManifest)
 	if err != nil {
 		return "", err
 	}

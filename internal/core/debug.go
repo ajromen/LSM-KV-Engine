@@ -8,9 +8,10 @@ import (
 
 	"github.com/ajromen/LSM-KV-Engine/internal/config"
 	"github.com/ajromen/LSM-KV-Engine/internal/sstable"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
-func (engine *Engine) DataRaw(index int) {
+func (engine *Engine) DataRaw(index int) error {
 	basePath := path.Join(config.GetSettings().SavePath, fmt.Sprintf("L0_%06d.sst", index))
 	dataPath := basePath + ".data"
 	var filePath string
@@ -20,8 +21,7 @@ func (engine *Engine) DataRaw(index int) {
 
 		info, err := os.Stat(dataPath)
 		if err != nil {
-			fmt.Println("stat error:", err)
-			return
+			return apperr.Wrap(apperr.CodeInternal, "engine.DataRaw", err)
 		}
 		readSize = info.Size()
 
@@ -30,20 +30,17 @@ func (engine *Engine) DataRaw(index int) {
 
 		f, err := os.Open(filePath)
 		if err != nil {
-			fmt.Println("open error:", err)
-			return
+			return apperr.Wrap(apperr.CodeNotFound, "engine.DataRaw", err)
 		}
 		defer f.Close()
 		info, err := f.Stat()
 		if err != nil {
-			fmt.Println("stat error:", err)
-			return
+			return apperr.Wrap(apperr.CodeInternal, "engine.DataRaw", err)
 		}
 		footerBuf := make([]byte, sstable.FooterSize)
 		_, err = f.ReadAt(footerBuf, info.Size()-sstable.FooterSize)
 		if err != nil {
-			fmt.Println("footer read error:", err)
-			return
+			return apperr.Wrap(apperr.CodeCorruption, "engine.DataRaw", err)
 		}
 		footer := &sstable.Footer{}
 		footer.Decode(footerBuf)
@@ -51,20 +48,19 @@ func (engine *Engine) DataRaw(index int) {
 	}
 	f, err := os.Open(filePath)
 	if err != nil {
-		fmt.Println("open error:", err)
-		return
+		return apperr.Wrap(apperr.CodeInternal, "engine.DataRaw", err)
 	}
 	defer f.Close()
 	buf := make([]byte, readSize)
 	n, err := f.ReadAt(buf, 0)
 	if err != nil && err != io.EOF {
-		fmt.Println("read error:", err)
-		return
+		return apperr.Wrap(apperr.CodeInternal, "engine.DataRaw", err)
 	}
 	buf = buf[:n]
 	fmt.Println("File:", filePath)
 	fmt.Println("Data bytes:", buf)
 	fmt.Println("-----")
+	return nil
 }
 
 func (engine *Engine) WalPrintAll() error {

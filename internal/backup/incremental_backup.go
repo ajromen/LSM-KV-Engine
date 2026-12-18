@@ -14,13 +14,14 @@ import (
 	"github.com/ajromen/LSM-KV-Engine/internal/enums"
 	"github.com/ajromen/LSM-KV-Engine/internal/sstable"
 	"github.com/ajromen/LSM-KV-Engine/internal/wal"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 type IncrementalBackup struct {
 	info BackupInfo
 }
 
-func NewIncrementalBackup(saveDirectory *string, baseBackup *IBackup) *IncrementalBackup {
+func NewIncrementalBackup(saveDirectory *string, baseBackup *IBackup) (*IncrementalBackup, error) {
 	settings := config.GetSettings()
 	var info BackupInfo
 
@@ -50,12 +51,12 @@ func NewIncrementalBackup(saveDirectory *string, baseBackup *IBackup) *Increment
 		err := info.LoadFromFile(path.Join(*saveDirectory, InfoFileName))
 		info.SaveDirectory = *saveDirectory
 		if err != nil {
-			panic(err)
+			return nil, apperr.Wrap(apperr.CodeInternal, "backup.NewIncrementalBackup", err)
 		}
 	}
 	return &IncrementalBackup{
 		info: info,
-	}
+	}, nil
 }
 
 func (i *IncrementalBackup) Backup(manifest sstable.Manifest, walManifest wal.WALManifest) error {

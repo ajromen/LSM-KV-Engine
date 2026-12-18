@@ -24,7 +24,10 @@ func createTestRecord(key string, value string, seqId uint64, opType enums.OpTyp
 func TestSSTableWriterBasic(t *testing.T) {
 	tempFile := filepath.Join("1.sst")
 	defer os.Remove(tempFile)
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	blockManager := block.NewBlockManager(cfg.SSTable.DataSegment.BlockSize)
 	writer, err := NewSSTableWriter(tempFile, blockManager, 100, 0)
 	if err != nil {
@@ -146,7 +149,10 @@ func TestSSTableMultiFileFormat(t *testing.T) {
 	defer os.Remove(tempFile + ".summary")
 	defer os.Remove(tempFile + ".metadata")
 	defer os.Remove(tempFile + ".footer")
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	cfg.SSTable.Format = 1
 	config.TESTSetSettings(cfg)
 	blockManager := block.NewBlockManager(cfg.SSTable.DataSegment.BlockSize)
@@ -324,7 +330,10 @@ func TestNewManifest_LoadsExisting(t *testing.T) {
 func TestSSTableIteratorRaw(t *testing.T) {
 	tempFile := filepath.Join("1.sst")
 	defer os.Remove(tempFile)
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	config.TESTSetSettings(cfg)
 	blockManager := block.NewBlockManager(cfg.SSTable.DataSegment.BlockSize)
 	writer, err := NewSSTableWriter(tempFile, blockManager, 100, 0)
@@ -377,7 +386,10 @@ func TestSSTableIteratorRaw(t *testing.T) {
 func TestSSTableIterator(t *testing.T) {
 	tempFile := filepath.Join("1.sst")
 	defer os.Remove(tempFile)
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	blockManager := block.NewBlockManager(cfg.SSTable.DataSegment.BlockSize)
 	writer, err := NewSSTableWriter(tempFile, blockManager, 100, 0)
 	if err != nil {
@@ -420,7 +432,10 @@ func TestSSTableMergeIteratorRaw(t *testing.T) {
 	defer os.Remove(tempFile1)
 	defer os.Remove(tempFile2)
 
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	blockManager := block.NewBlockManager(cfg.SSTable.DataSegment.BlockSize)
 
 	// SSTable 1 — neparni ključevi
@@ -493,7 +508,10 @@ func TestSSTableMergeIteratorRawWithDuplicates(t *testing.T) {
 	tempFile2 := "2.sst"
 	defer os.Remove(tempFile1)
 	defer os.Remove(tempFile2)
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	blockManager := block.NewBlockManager(cfg.SSTable.DataSegment.BlockSize)
 	writer1, err := NewSSTableWriter(tempFile1, blockManager, 100, 0)
 	if err != nil {
@@ -570,7 +588,10 @@ func TestSSTableMergeIteratorWithTombstones(t *testing.T) {
 	tempFile2 := "2.sst"
 	defer os.Remove(tempFile1)
 	defer os.Remove(tempFile2)
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	blockManager := block.NewBlockManager(cfg.SSTable.DataSegment.BlockSize)
 	writer1, err := NewSSTableWriter(tempFile1, blockManager, 100, 0)
 	if err != nil {
@@ -644,7 +665,10 @@ func TestSSTableGet(t *testing.T) {
 	tempFile := "1.sst"
 	defer os.Remove(tempFile)
 
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	blockManager := block.NewBlockManager(cfg.SSTable.DataSegment.BlockSize)
 
 	writer, err := NewSSTableWriter(tempFile, blockManager, 100, 0)

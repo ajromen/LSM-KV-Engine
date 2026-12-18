@@ -12,6 +12,7 @@ import (
 	mergeop "github.com/ajromen/LSM-KV-Engine/internal/merge"
 	"github.com/ajromen/LSM-KV-Engine/internal/sstable"
 	"github.com/ajromen/LSM-KV-Engine/internal/ttl"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 type LSM struct {
@@ -19,12 +20,16 @@ type LSM struct {
 	sstableManager      *sstable.SSTableManager
 	strategy            CompactionStrategy
 	readCache           *cache.LRU[string, *sstable.Record]
-	EngineFlushCallback func(maxSeqId uint64)
+	EngineFlushCallback func(maxSeqId uint64) error
 }
 
-func NewLSM(dataDir string, engineFlushCallback func(maxSeqId uint64)) (*LSM, error) {
+func NewLSM(dataDir string, engineFlushCallback func(maxSeqId uint64) error) (*LSM, error) {
 	lsm := LSM{}
-	lsm.sstableManager = sstable.NewSSTableManager(dataDir)
+	sstableManager, err := sstable.NewSSTableManager(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	lsm.sstableManager = sstableManager
 	stt := config.GetSettings()
 	switch stt.LSMTree.CompactionAlgorithm {
 	case enums.LeveledCompaction:
@@ -49,7 +54,7 @@ func NewLSM(dataDir string, engineFlushCallback func(maxSeqId uint64)) (*LSM, er
 	return &lsm, nil
 }
 
-func (l *LSM) onFlush(entries []memtable.MemtableEntry, rangeDelEntries []memtable.MemtableEntry) {
+func (l *LSM) onFlush(entries []memtable.MemtableEntry, rangeDelEntries []memtable.MemtableEntry) error {
 	var maxSeqId uint64
 	for _, e := range entries {
 		if e.SeqId > maxSeqId {
@@ -62,25 +67,30 @@ func (l *LSM) onFlush(entries []memtable.MemtableEntry, rangeDelEntries []memtab
 		}
 	}
 
-	err := l.sstableManager.FlushToSSTable(entries, rangeDelEntries)
-	if err != nil {
-		panic(fmt.Errorf("error flushing memtable entries: %v", err))
+	if err := l.sstableManager.FlushToSSTable(entries, rangeDelEntries); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "lsm.flush", err)
 	}
 
-	l.EngineFlushCallback(maxSeqId)
+	if l.EngineFlushCallback != nil {
+		if err := l.EngineFlushCallback(maxSeqId); err != nil {
+			return apperr.Wrap(apperr.CodeInternal, "lsm.flushCallback", err)
+		}
+	}
 
 	// TODO set this in a goroutine
-	err = l.strategy.Compact(l.sstableManager)
-	if err != nil {
-		panic(err)
+	if err := l.strategy.Compact(l.sstableManager); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "lsm.compact", err)
 	}
+	return nil
 }
 
-func (l *LSM) Put(key []byte, value []byte, seqId uint64, opType enums.OpType) {
+func (l *LSM) Put(key []byte, value []byte, seqId uint64, opType enums.OpType) error {
 	// copy array
 	value = append([]byte(nil), value...)
 	key = append([]byte(nil), key...)
-	l.memtableeManager.Put(key, value, seqId, opType)
+	if err := l.memtableeManager.Put(key, value, seqId, opType); err != nil {
+		return err
+	}
 	switch opType {
 	case enums.OpTypeDel, enums.OpTypeRangeDel:
 		l.readCache.Put(string(key), nil)
@@ -89,17 +99,24 @@ func (l *LSM) Put(key []byte, value []byte, seqId uint64, opType enums.OpType) {
 	default:
 		l.readCache.Put(string(key), &sstable.Record{Value: value, ExpiresAt: 0})
 	}
+	return nil
 }
 
-func (l *LSM) PutWithTTL(key []byte, value []byte, seqId uint64, opType enums.OpType, ttl int64) {
+func (l *LSM) PutWithTTL(key []byte, value []byte, seqId uint64, opType enums.OpType, ttl int64) error {
 	value = append([]byte(nil), value...)
 	key = append([]byte(nil), key...)
-	l.memtableeManager.PutWithTTL(key, value, seqId, opType, ttl)
+	if err := l.memtableeManager.PutWithTTL(key, value, seqId, opType, ttl); err != nil {
+		return err
+	}
 	l.readCache.Put(string(key), &sstable.Record{
 		Value:     value,
 		ExpiresAt: time.Now().UnixMilli() + ttl,
 	})
+	return nil
 }
+
+// Err returns the first error reported by the asynchronous flush path.
+func (l *LSM) Err() error { return l.memtableeManager.Err() }
 
 // Remove physically deletes a specific version of a key from the active memtable.
 // Used exclusively for batch rollback.
@@ -199,15 +216,15 @@ func (l *LSM) GetTTL(key []byte) (int64, bool, error) {
 }
 
 // PutMerge writes a merge record (either base state or operand) for a probabilistic key.
-func (l *LSM) PutMerge(key []byte, value []byte, seqId uint64) {
+func (l *LSM) PutMerge(key []byte, value []byte, seqId uint64) error {
 	// Always use Insert (not Upsert) — versioning is needed for merge
 	// Route through Put with OpTypeMerge so the manager uses Insert
-	l.memtableeManager.Put(key, value, seqId, enums.OpTypeMerge)
+	return l.memtableeManager.Put(key, value, seqId, enums.OpTypeMerge)
 }
 
 // PutProbBase writes the initial base state of a probabilistic structure.
-func (l *LSM) PutProbBase(key []byte, value []byte, seqId uint64) {
-	l.memtableeManager.Put(key, value, seqId, enums.OpTypePut)
+func (l *LSM) PutProbBase(key []byte, value []byte, seqId uint64) error {
+	return l.memtableeManager.Put(key, value, seqId, enums.OpTypePut)
 }
 
 // GetMerged reconstructs a probabilistic structure by applying all merge operands.
@@ -236,8 +253,7 @@ func (l *LSM) SnapshotProbKey(key []byte) {
 
 // flushes memtable
 func (l *LSM) Finish() error {
-	l.memtableeManager.Close()
-	return nil
+	return l.memtableeManager.Close()
 }
 
 func (l *LSM) ClearAll() error {

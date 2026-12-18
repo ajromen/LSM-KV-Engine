@@ -6,6 +6,7 @@ import (
 	"runtime"
 
 	"github.com/ajromen/LSM-KV-Engine/internal/enums"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 // Engine defaults
@@ -54,9 +55,13 @@ const (
 	defaultTokenBucketResetIntervalMs int64 = 1000 // 1s
 )
 
-func NewDefaultConfig() *Config {
+func NewDefaultConfig() (*Config, error) {
+	savePath, err := getDefaultSavePath()
+	if err != nil {
+		return nil, apperr.Wrap(apperr.CodeInternal, "config.defaultSavePath", err)
+	}
 	return &Config{
-		SavePath: getDefaultSavePath(),
+		SavePath: savePath,
 		Debug:    defaultDebug,
 		WAL: WALConfig{
 			BlockSize:     defaultBlockSize, // MUST match BlockManager.BlockSize
@@ -124,10 +129,10 @@ func NewDefaultConfig() *Config {
 			Type:          enums.FullBackup,
 			SaveDirectory: "backups",
 		},
-	}
+	}, nil
 }
 
-func getDefaultSavePath() string {
+func getDefaultSavePath() (string, error) {
 	var path string
 	switch runtime.GOOS {
 	case "windows":
@@ -144,19 +149,18 @@ func getDefaultSavePath() string {
 	default:
 		// ~/.local/share/lsm-kv-engine
 		if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
-			return filepath.Join(xdg, "lsm-kv-engine")
+			return filepath.Join(xdg, "lsm-kv-engine"), nil
 		}
 		home, _ := os.UserHomeDir()
 		path = filepath.Join(home, ".local", "share", "lsm-kv-engine")
 	}
-	err := os.MkdirAll(path, 0755)
-	if err != nil {
-		panic(err)
+	if err := os.MkdirAll(path, 0755); err != nil {
+		return "", apperr.Wrap(apperr.CodeInternal, "config.defaultSavePath", err)
 	}
-	return path
+	return path, nil
 }
 
-func getDefaultConfigPath() string {
+func getDefaultConfigPath() (string, error) {
 	var path string
 	switch runtime.GOOS {
 	case "windows":
@@ -173,14 +177,13 @@ func getDefaultConfigPath() string {
 	default:
 		// ~/.config/lsm-kv-engine
 		if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
-			return filepath.Join(xdg, "lsm-kv-engine")
+			return filepath.Join(xdg, "lsm-kv-engine"), nil
 		}
 		home, _ := os.UserHomeDir()
 		path = filepath.Join(home, ".config", "lsm-kv-engine")
 	}
-	err := os.MkdirAll(path, 0755)
-	if err != nil {
-		panic(err)
+	if err := os.MkdirAll(path, 0755); err != nil {
+		return "", apperr.Wrap(apperr.CodeInternal, "config.defaultConfigPath", err)
 	}
-	return path
+	return path, nil
 }

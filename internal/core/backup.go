@@ -7,6 +7,7 @@ import (
 
 	"github.com/ajromen/LSM-KV-Engine/internal/config"
 	"github.com/ajromen/LSM-KV-Engine/internal/enums"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 func (engine *Engine) GetAllBackups() []string {
@@ -45,7 +46,7 @@ func (engine *Engine) GetAllBackups() []string {
 func (engine *Engine) RestoreFromBackup(backupId string) error {
 	backup := engine.backupManager.GetById(backupId)
 	if backup == nil {
-		return fmt.Errorf("backup %s not found", backupId)
+		return apperr.New(apperr.CodeNotFound, "engine.RestoreFromBackup", "backup %s not found", backupId)
 	}
 
 	// step 1
@@ -68,12 +69,12 @@ func (engine *Engine) RestoreFromBackup(backupId string) error {
 		newBackup := engine.backupManager.GetById(newBackupId)
 		_ = engine.backupManager.RestoreFrom(newBackup, config.GetSettings().SavePath)
 		_ = engine.backupManager.DeleteBackup(newBackupId)
-		return fmt.Errorf("unable to restore backup %s: %w \n restored to previous state ", backupId, err)
+		return apperr.Wrapf(apperr.CodeInternal, "engine.RestoreFromBackup", err, "unable to restore backup %s, restored to previous state", backupId)
 	}
 
 	// step 4
 	if err := engine.reinitialize(); err != nil {
-		return fmt.Errorf("restore ok but failed to reinitialize: %w", err)
+		return apperr.Wrapf(apperr.CodeInternal, "engine.RestoreFromBackup", err, "restore ok but failed to reinitialize")
 	}
 
 	_ = engine.backupManager.DeleteBackup(newBackupId)

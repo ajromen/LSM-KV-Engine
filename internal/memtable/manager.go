@@ -20,7 +20,8 @@ type MemtableManager struct {
 	mergeStructure byte                  // strategy for merging iterators of active+n instances of immutable memtables
 	factory        func() Memtable       // factory for creating new memtables
 	flushChannel   chan Memtable         // channel for async flushing
-	flushHandler   func([]MemtableEntry) // function that persists flushed entries
+	flushHandler   func([]MemtableEntry, []MemtableEntry) error // function that persists flushed entries
+	flushErr       error                // first error reported by the flush handler
 	mu             sync.Mutex            // protets all shared states
 	cond           *sync.Cond            // used to block when to many immutable instances
 	wg             sync.WaitGroup        // wait for flush
@@ -29,7 +30,7 @@ type MemtableManager struct {
 }
 
 // NewMemtableManager initializes a new instance of a manager and starts the flush worker
-func NewMemtableManager(maxTables int, mergeStructure byte, factory func() Memtable, flushHandler func([]MemtableEntry, []MemtableEntry)) *MemtableManager {
+func NewMemtableManager(maxTables int, mergeStructure byte, factory func() Memtable, flushHandler func([]MemtableEntry, []MemtableEntry) error) *MemtableManager {
 	mm := &MemtableManager{
 		maxTables:      maxTables,
 		mergeStructure: mergeStructure,
@@ -41,6 +42,26 @@ func NewMemtableManager(maxTables int, mergeStructure byte, factory func() Memta
 	mm.active = mm.factory()
 	go mm.flushWorker(flushHandler)
 	return mm
+}
+
+// Err returns the first error reported by the background flush handler.
+// A non-nil error is also returned by subsequent Put calls, so embedders can
+// observe a failed flush without panicking in a background goroutine.
+func (mm *MemtableManager) Err() error {
+	mm.mu.Lock()
+	defer mm.mu.Unlock()
+	return mm.flushErr
+}
+
+func (mm *MemtableManager) setFlushErr(err error) {
+	if err == nil {
+		return
+	}
+	mm.mu.Lock()
+	if mm.flushErr == nil {
+		mm.flushErr = err
+	}
+	mm.mu.Unlock()
 }
 
 // Snapshot marks key so that all future writes to it create new versions
@@ -57,8 +78,13 @@ func (mm *MemtableManager) isSnapshotted(key []byte) bool {
 }
 
 // Put inserts an entry into active memtable and if the memtable reaches max capacity, triggers rotation
-func (mm *MemtableManager) Put(key []byte, value []byte, seqId uint64, opType enums.OpType) {
+func (mm *MemtableManager) Put(key []byte, value []byte, seqId uint64, opType enums.OpType) error {
 	mm.mu.Lock()
+	if mm.flushErr != nil {
+		err := mm.flushErr
+		mm.mu.Unlock()
+		return err
+	}
 	if opType == enums.OpTypeRangeDel || opType == enums.OpTypeMerge || mm.isSnapshotted(key) {
 		mm.active.Put(key, value, seqId, opType)
 	} else {
@@ -69,10 +95,16 @@ func (mm *MemtableManager) Put(key []byte, value []byte, seqId uint64, opType en
 	if shouldRotate {
 		mm.rotate()
 	}
+	return nil
 }
 
-func (mm *MemtableManager) PutWithTTL(key []byte, value []byte, seqId uint64, opType enums.OpType, ttl int64) {
+func (mm *MemtableManager) PutWithTTL(key []byte, value []byte, seqId uint64, opType enums.OpType, ttl int64) error {
 	mm.mu.Lock()
+	if mm.flushErr != nil {
+		err := mm.flushErr
+		mm.mu.Unlock()
+		return err
+	}
 	if mm.isSnapshotted(key) {
 		mm.active.PutWithTTL(key, value, seqId, opType, ttl)
 	} else {
@@ -83,6 +115,7 @@ func (mm *MemtableManager) PutWithTTL(key []byte, value []byte, seqId uint64, op
 	if shouldRotate {
 		mm.rotate()
 	}
+	return nil
 }
 
 // Remove physically deletes the entry with the given key+seqId from the active memtable.
@@ -112,7 +145,7 @@ func (mm *MemtableManager) rotate() {
 }
 
 // flushWorker runs in a separate goroutine, and it takes immutable memtables and flushes them to disk
-func (mm *MemtableManager) flushWorker(flushHandler func([]MemtableEntry, []MemtableEntry)) {
+func (mm *MemtableManager) flushWorker(flushHandler func([]MemtableEntry, []MemtableEntry) error) {
 	for mem := range mm.flushChannel {
 		mm.mu.Lock()
 		shouldFlush := mm.containsImmutable(mem)
@@ -123,7 +156,7 @@ func (mm *MemtableManager) flushWorker(flushHandler func([]MemtableEntry, []Memt
 		if shouldFlush {
 			entries, rangeDelEntries := mem.Flush()
 			if flushHandler != nil {
-				flushHandler(entries, rangeDelEntries)
+				mm.setFlushErr(flushHandler(entries, rangeDelEntries))
 			}
 		}
 
@@ -225,9 +258,10 @@ func (mm *MemtableManager) ResetAll() {
 
 	mm.active = mm.factory()
 	mm.immutable = nil
+	mm.flushErr = nil
 }
 
-func (mm *MemtableManager) Close() {
+func (mm *MemtableManager) Close() error {
 	mm.mu.Lock()
 	if mm.active != nil && mm.active.ShouldFlush() {
 		immutable := mm.active
@@ -242,6 +276,7 @@ func (mm *MemtableManager) Close() {
 
 	close(mm.flushChannel)
 	mm.wg.Wait()
+	return mm.Err()
 }
 
 // EntryIterator returns a MergedMemtableIterator adapted to iterator.Entry type
@@ -275,6 +310,7 @@ func (w *memtableIteratorSeekWrapper) SeekToLast()          { w.inner.SeekToLast
 func (w *memtableIteratorSeekWrapper) Next()                { w.inner.Next() }
 func (w *memtableIteratorSeekWrapper) Key() MemtableEntry   { return w.inner.Key() }
 func (w *memtableIteratorSeekWrapper) Seek(e MemtableEntry) { w.inner.Seek(e) }
+func (w *memtableIteratorSeekWrapper) Err() error           { return iterator.ErrOf(w.inner) }
 
 func (mm *MemtableManager) IsCoveredByRangeDel(key []byte, keySeqId uint64) bool {
 	mm.mu.Lock()

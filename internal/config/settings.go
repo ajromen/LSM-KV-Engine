@@ -8,7 +8,10 @@ func createSettings(config *Config) {
 
 func GetSettings() *Config {
 	if settingsInstance == nil {
-		createSettings(NewDefaultConfig())
+		// GetSettings has no error return; callers that need guaranteed settings
+		// go through LoadConfig or NewEngine, which surface configuration errors.
+		cfg, _ := NewDefaultConfig()
+		createSettings(cfg)
 	}
 	return settingsInstance
 }

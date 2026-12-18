@@ -12,7 +12,8 @@ import (
 func main() {
 	err := config.LoadConfig(flags.ParseFlags())
 	if err != nil {
-		panic(err)
+		cli.PrintError(fmt.Sprint("Config error: ", err))
+		return
 	}
 	engine, err := core.NewEngine()
 	if err != nil {

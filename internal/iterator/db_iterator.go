@@ -14,6 +14,7 @@ type Entry struct {
 }
 
 type DBIterator struct {
+	Unsupported
 	memIterator     Iterator[Entry]
 	tableIterator   Iterator[Entry]
 	current         *Entry
@@ -60,7 +61,7 @@ func (it *DBIterator) SeekToFirst() {
 }
 
 func (it *DBIterator) SeekToLast() {
-	panic("DBIterator: SeekToLast not implemented")
+	it.Fail("DBIterator.SeekToLast")
 }
 
 func (it *DBIterator) Seek(key Entry) {
@@ -81,7 +82,18 @@ func (it *DBIterator) Next() {
 }
 
 func (it *DBIterator) Prev() {
-	panic("DBIterator: Prev not implemented")
+	it.Fail("DBIterator.Prev")
+}
+
+// Err reports unsupported operations from this or either source iterator.
+func (it *DBIterator) Err() error {
+	if err := it.Unsupported.Err(); err != nil {
+		return err
+	}
+	if err := ErrOf(it.memIterator); err != nil {
+		return err
+	}
+	return ErrOf(it.tableIterator)
 }
 
 func (it *DBIterator) Key() Entry {

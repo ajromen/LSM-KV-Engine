@@ -8,7 +8,10 @@ import (
 )
 
 func newTestEngine(t *testing.T) *Engine {
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	cfg.SavePath = t.TempDir()
 
 	config.TESTSetSettings(cfg)

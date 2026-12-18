@@ -1,6 +1,7 @@
 package iterator
 
 type AdaptedIterator[T any] struct {
+	Unsupported
 	inner    TypedSeekIterator[T]
 	toEntry  func(T) Entry
 	makeSeek func(key []byte) T
@@ -49,7 +50,18 @@ func (a *AdaptedIterator[T]) Next() {
 }
 
 func (a *AdaptedIterator[T]) Prev() {
-	panic("AdaptedIterator: Prev not implemented")
+	a.Fail("AdaptedIterator.Prev")
+}
+
+// Err reports unsupported operations from this iterator or its inner iterator.
+func (a *AdaptedIterator[T]) Err() error {
+	if err := a.Unsupported.Err(); err != nil {
+		return err
+	}
+	if ei, ok := a.inner.(ErrorIterator); ok {
+		return ei.Err()
+	}
+	return nil
 }
 
 func (a *AdaptedIterator[T]) Key() Entry {

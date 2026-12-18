@@ -11,6 +11,7 @@ import (
 	"github.com/ajromen/LSM-KV-Engine/internal/iterator"
 	"github.com/ajromen/LSM-KV-Engine/internal/structures"
 	"github.com/ajromen/LSM-KV-Engine/internal/utils"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 const (
@@ -471,6 +472,7 @@ func (r *DataBlockReader) HasNext() bool {
 // DataBlockIteratorRaw iterates over a single data block at the raw level
 // exposing all records including tombstones and older versions of same key
 type DataBlockIteratorRaw struct {
+	iterator.Unsupported
 	reader  *DataBlockReader
 	current *Record
 	valid   bool
@@ -499,6 +501,7 @@ func (it *DataBlockIteratorRaw) SeekToFirst() {
 // SeekToLast moves the iterator to the last record in a block -> O(n) - not used
 func (it *DataBlockIteratorRaw) SeekToLast() {
 	if err := it.reader.SeekToRestart(0); err != nil {
+		it.SetErr(apperr.Wrap(apperr.CodeCorruption, "sstable.SeekToLast", err))
 		it.valid = false
 		return
 	}
@@ -506,6 +509,7 @@ func (it *DataBlockIteratorRaw) SeekToLast() {
 	for it.reader.HasNext() {
 		rec, err := it.reader.ReadRecord()
 		if err != nil {
+			it.SetErr(apperr.Wrap(apperr.CodeCorruption, "sstable.SeekToLast", err))
 			break
 		}
 		last = rec
@@ -625,6 +629,7 @@ func (it *DataBlockIteratorRaw) readNext() {
 	}
 	rec, err := it.reader.ReadRecord()
 	if err != nil {
+		it.SetErr(apperr.Wrap(apperr.CodeCorruption, "sstable.DataBlockIteratorRaw.readNext", err))
 		it.valid = false
 		return
 	}
@@ -632,10 +637,13 @@ func (it *DataBlockIteratorRaw) readNext() {
 	it.valid = true
 }
 
+func (it *DataBlockIteratorRaw) Err() error { return it.Unsupported.Err() }
+
 // DataBlockIterator iterates over single data block with filtering
 // filtering -> skipping older versions of the same key and if the newest version of key is tombstone skip that key completely
 // it uses raw data block iterator and its methods but has a special method called advance
 type DataBlockIterator struct {
+	iterator.Unsupported
 	rawIterator *DataBlockIteratorRaw
 	current     *Record
 	valid       bool
@@ -695,7 +703,14 @@ func (it *DataBlockIterator) Next() {
 }
 
 func (it *DataBlockIterator) Prev() {
-	panic("DataBlockIterator: Prev not implemented")
+	it.Fail("DataBlockIterator.Prev")
+}
+
+func (it *DataBlockIterator) Err() error {
+	if err := it.Unsupported.Err(); err != nil {
+		return err
+	}
+	return it.rawIterator.Err()
 }
 
 func (it *DataBlockIterator) Key() Record { return *it.current }
@@ -743,6 +758,7 @@ func recordComparator(a, b Record) int {
 // exposing all records including tombstones and older versions of same key
 // it uses merge structure to quickly determine the smallest entry in all raw iterators provided -> O(log n)
 type MergeIteratorRaw struct {
+	iterator.Unsupported
 	structure structures.MergeStructure[Record]
 	current   *Record
 	valid     bool
@@ -816,7 +832,22 @@ func (m *MergeIteratorRaw) Next() {
 }
 
 func (m *MergeIteratorRaw) Prev() {
-	panic("MergeIteratorRaw: Prev not implemented")
+	m.Fail("MergeIteratorRaw.Prev")
+}
+
+func (m *MergeIteratorRaw) Err() error {
+	if err := m.Unsupported.Err(); err != nil {
+		return err
+	}
+	if m == nil || m.structure == nil {
+		return nil
+	}
+	for _, it := range m.structure.Iterators() {
+		if err := iterator.ErrOf(it); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (m *MergeIteratorRaw) Key() Record   { return *m.current }
@@ -841,6 +872,7 @@ func (m *MergeIteratorRaw) syncFromWinner() {
 // filtering -> skipping older versions of the same key and if the newest version of key is tombstone skip that key completely
 // it uses raw merge iterator and its methods but has a special method called advance
 type MergeIterator struct {
+	iterator.Unsupported
 	raw     *MergeIteratorRaw
 	current *Record
 	valid   bool
@@ -896,7 +928,17 @@ func (m *MergeIterator) Next() {
 }
 
 func (m *MergeIterator) Prev() {
-	panic("MergeIterator: Prev not implemented")
+	m.Fail("MergeIterator.Prev")
+}
+
+func (m *MergeIterator) Err() error {
+	if err := m.Unsupported.Err(); err != nil {
+		return err
+	}
+	if m == nil || m.raw == nil {
+		return nil
+	}
+	return m.raw.Err()
 }
 
 func (m *MergeIterator) skipCurrentKey() {

@@ -3,6 +3,7 @@ package iterator
 import "bytes"
 
 type RangeIterator struct {
+	Unsupported
 	db    *DBIterator
 	lower []byte
 	upper []byte
@@ -45,7 +46,7 @@ func (it *RangeIterator) SeekToFirst() {
 }
 
 func (it *RangeIterator) SeekToLast() {
-	panic("RangeIterator: SeekToLast not implemented")
+	it.Fail("RangeIterator.SeekToLast")
 }
 
 func (it *RangeIterator) Seek(key Entry) {
@@ -69,7 +70,15 @@ func (it *RangeIterator) Next() {
 }
 
 func (it *RangeIterator) Prev() {
-	panic("RangeIterator: Prev not implemented")
+	it.Fail("RangeIterator.Prev")
+}
+
+// Err reports unsupported operations from this iterator or its source.
+func (it *RangeIterator) Err() error {
+	if err := it.Unsupported.Err(); err != nil {
+		return err
+	}
+	return ErrOf[Entry](it.db)
 }
 
 func (it *RangeIterator) Key() Entry {

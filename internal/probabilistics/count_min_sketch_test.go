@@ -14,7 +14,10 @@ import (
 // ON TESTIRA ADD I ESTIMATE FUNKCIJE
 func TestAccuracy(t *testing.T) {
 	log.SetOutput(os.Stdout)
-	conf := config.NewDefaultConfig()
+	conf, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	cfg := config.CountMinSketchConfig{
 		// PRAVIMO CMS KAO NA KODU SA GITHUBA
 		Accuracy:   0.0001,
@@ -73,7 +76,10 @@ func TestAccuracy(t *testing.T) {
 
 // OVO JE BRACO BENCHMARK ZA ADD FUNKCIJU
 func BenchmarkAdd(b *testing.B) {
-	conf := config.NewDefaultConfig()
+	conf, err := config.NewDefaultConfig()
+	if err != nil {
+		b.Fatalf("NewDefaultConfig: %v", err)
+	}
 
 	cfg := config.CountMinSketchConfig{
 		Accuracy:   0.001,
@@ -103,7 +109,10 @@ func BenchmarkAdd(b *testing.B) {
 
 // OVO JE BRACO BENCHMARK ZA ESTIMATE FUNKCIJU
 func BenchmarkEstimate(b *testing.B) {
-	conf := config.NewDefaultConfig()
+	conf, err := config.NewDefaultConfig()
+	if err != nil {
+		b.Fatalf("NewDefaultConfig: %v", err)
+	}
 
 	cfg := config.CountMinSketchConfig{
 		Accuracy:   0.001,

@@ -45,7 +45,10 @@ func TestBloomFilter_CalculateMAndK(t *testing.T) {
 
 func TestBloomFilter_AddMightContainAndClear(t *testing.T) {
 	cfg := config.BloomFilterConfig{FalsePositiveRate: 0.01}
-	conf := config.NewDefaultConfig()
+	conf, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	conf.ProbabilisticType.BloomFilter = cfg
 	config.TESTSetSettings(conf)
 
