@@ -11,7 +11,7 @@ type Entry = {
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 
 const outputColor: Record<Entry["status"], string> = {
-    ok: "text-zinc-300",
+    ok: "text-blue-400",
     error: "text-red-400",
     pending: "text-zinc-500",
 };
