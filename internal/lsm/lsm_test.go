@@ -15,8 +15,12 @@ func newSeq() *sequence.SequenceGenerator {
 	return sequence.NewSequenceGenerator(0)
 }
 
-func newConfig(compaction enums.LSMCompaction) {
-	cfg := config.NewDefaultConfig()
+func newConfig(t *testing.T, compaction enums.LSMCompaction) {
+	t.Helper()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	cfg.SSTable.Format = enums.FormatSingleFile
 	cfg.LSMTree.CompactionAlgorithm = compaction
 	cfg.LSMTree.MinMergeThreshold = 4
@@ -33,8 +37,8 @@ func setupLSM(t *testing.T, compaction enums.LSMCompaction) (*LSM, string) {
 	if err != nil {
 		t.Fatalf("MkdirTemp: %v", err)
 	}
-	newConfig(compaction)
-	lsm, err := NewLSM(dir, func(maxSeq uint64) {})
+	newConfig(t, compaction)
+	lsm, err := NewLSM(dir, func(maxSeq uint64) error { return nil })
 	if err != nil {
 		t.Fatalf("NewLSM: %v", err)
 	}
@@ -289,8 +293,8 @@ func testPersistence(t *testing.T, compaction enums.LSMCompaction) {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 
-	newConfig(compaction)
-	lsm1, err := NewLSM(dir, func(maxSeq uint64) {})
+	newConfig(t, compaction)
+	lsm1, err := NewLSM(dir, func(maxSeq uint64) error { return nil })
 	if err != nil {
 		t.Fatalf("NewLSM: %v", err)
 	}
@@ -298,7 +302,7 @@ func testPersistence(t *testing.T, compaction enums.LSMCompaction) {
 	putN(t, lsm1, 50, seq)
 	_ = lsm1.Finish()
 
-	lsm2, err := NewLSM(dir, func(maxSeq uint64) {})
+	lsm2, err := NewLSM(dir, func(maxSeq uint64) error { return nil })
 	if err != nil {
 		t.Fatalf("NewLSM reopen: %v", err)
 	}

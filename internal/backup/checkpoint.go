@@ -14,13 +14,14 @@ import (
 	"github.com/ajromen/LSM-KV-Engine/internal/enums"
 	"github.com/ajromen/LSM-KV-Engine/internal/sstable"
 	"github.com/ajromen/LSM-KV-Engine/internal/wal"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 type Checkpoint struct {
 	info BackupInfo
 }
 
-func NewCheckpoint(saveDirectory *string) *Checkpoint {
+func NewCheckpoint(saveDirectory *string) (*Checkpoint, error) {
 	settings := config.GetSettings()
 	var info BackupInfo
 
@@ -42,13 +43,13 @@ func NewCheckpoint(saveDirectory *string) *Checkpoint {
 		err := info.LoadFromFile(path.Join(*saveDirectory, InfoFileName))
 		info.SaveDirectory = *saveDirectory
 		if err != nil {
-			panic(err)
+			return nil, apperr.Wrap(apperr.CodeInternal, "backup.NewCheckpoint", err)
 		}
 	}
 
 	return &Checkpoint{
 		info: info,
-	}
+	}, nil
 }
 
 func (c *Checkpoint) Backup(manifest sstable.Manifest, walManifest wal.WALManifest) error {

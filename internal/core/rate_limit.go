@@ -1,20 +1,24 @@
 package core
 
 import (
-	"fmt"
-
 	"github.com/ajromen/LSM-KV-Engine/internal/enums"
 	"github.com/ajromen/LSM-KV-Engine/internal/token_bucket"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
-func (engine *Engine) persistTokenBucket() {
+func (engine *Engine) persistTokenBucket() error {
 	if engine.tokenBucket == nil {
-		return
+		return nil
 	}
 	seqId := engine.seqGen.Next()
 	serialized := engine.tokenBucket.Serialize()
-	engine.wal.Put([]byte(token_bucket.InternalKey), serialized, seqId, enums.OpTypePut)
-	engine.lsm.Put([]byte(token_bucket.InternalKey), serialized, seqId, enums.OpTypePut)
+	if err := engine.wal.Put([]byte(token_bucket.InternalKey), serialized, seqId, enums.OpTypePut); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "engine.persistTokenBucket", err)
+	}
+	if err := engine.lsm.Put([]byte(token_bucket.InternalKey), serialized, seqId, enums.OpTypePut); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "engine.persistTokenBucket", err)
+	}
+	return nil
 }
 
 func (engine *Engine) checkRateLimit() error {
@@ -22,8 +26,7 @@ func (engine *Engine) checkRateLimit() error {
 		return nil
 	}
 	if !engine.tokenBucket.TryConsume() {
-		return fmt.Errorf("rate limit exceeded: too many requests")
+		return apperr.New(apperr.CodeRateLimited, "engine.rateLimit", "rate limit exceeded: too many requests")
 	}
-	engine.persistTokenBucket()
-	return nil
+	return engine.persistTokenBucket()
 }

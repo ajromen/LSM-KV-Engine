@@ -18,7 +18,7 @@ func handleRangeIterate(engine *core.Engine, parts []string, reader *bufio.Reade
 
 	it, err := engine.RangeIterate(lower, upper)
 	if err != nil {
-		PrintSuccess(fmt.Sprintln("RangeIterate error:", err))
+		PrintError(fmt.Sprintln("RangeIterate error:", err))
 		return
 	}
 
@@ -63,6 +63,10 @@ func runIteratorLoop(it *core.ActiveIterator, reader *bufio.Reader) {
 		case "next", "n":
 			result, ok := it.Next()
 			if !ok {
+				if err := it.Err(); err != nil {
+					PrintError(fmt.Sprintln("Iterator error:", err))
+					return
+				}
 				PrintSuccess("End of iterator")
 				return
 			}

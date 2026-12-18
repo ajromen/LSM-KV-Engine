@@ -25,9 +25,15 @@ func handlePut(engine *core.Engine, parts []string) {
 			PrintError(fmt.Sprint("TTL must be a number"))
 			return
 		}
-		engine.PutWithTTL([]byte(key), []byte(value), ttl)
+		if err := engine.PutWithTTL([]byte(key), []byte(value), ttl); err != nil {
+			PrintError(fmt.Sprint("Put:", err))
+			return
+		}
 	} else {
-		engine.Put([]byte(key), []byte(value))
+		if err := engine.Put([]byte(key), []byte(value)); err != nil {
+			PrintError(fmt.Sprint("Put:", err))
+			return
+		}
 	}
 
 	PrintSuccess(fmt.Sprint("Put: ", key, " OK"))
@@ -57,7 +63,10 @@ func handleDelete(engine *core.Engine, parts []string) {
 		return
 	}
 	key := parts[1]
-	engine.Delete([]byte(key))
+	if err := engine.Delete([]byte(key)); err != nil {
+		PrintError(fmt.Sprint("Delete:", err))
+		return
+	}
 
 	PrintSuccess(fmt.Sprint("Delete: ", key, " OK"))
 }
@@ -65,10 +74,14 @@ func handleDelete(engine *core.Engine, parts []string) {
 func handleRangeDel(engine *core.Engine, parts []string) {
 	if len(parts) != 3 {
 		PrintError(fmt.Sprint("Usage: del-range <key1> <key2>"))
+		return
 	}
 	startKey := parts[1]
 	endKey := parts[2]
-	engine.RangeDelete([]byte(startKey), []byte(endKey))
+	if err := engine.RangeDelete([]byte(startKey), []byte(endKey)); err != nil {
+		PrintError(fmt.Sprint("RangeDel:", err))
+		return
+	}
 	PrintSuccess(fmt.Sprint("RangeDel: ", startKey, endKey, " OK"))
 }
 

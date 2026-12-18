@@ -18,6 +18,7 @@ import (
 	"github.com/ajromen/LSM-KV-Engine/internal/token_bucket"
 	"github.com/ajromen/LSM-KV-Engine/internal/ttl"
 	"github.com/ajromen/LSM-KV-Engine/internal/wal"
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 var defaultSimHashSeed = []byte("lsm-kv-engine-simhash-seed-v1")
@@ -25,7 +26,7 @@ var defaultSimHashSeed = []byte("lsm-kv-engine-simhash-seed-v1")
 func NewEngine() (*Engine, error) {
 	dataDir := config.GetSettings().SavePath
 	if err := os.MkdirAll(dataDir, 0755); err != nil {
-		return nil, err
+		return nil, apperr.Wrap(apperr.CodeInternal, "engine.NewEngine", err)
 	}
 
 	backupManager, err := backup.NewBackupManager()
@@ -77,7 +78,9 @@ func (engine *Engine) initializeComponents() error {
 		}
 		if engine.tokenBucket == nil {
 			engine.tokenBucket = token_bucket.New(cfg.MaxTokens, cfg.ResetIntervalMs)
-			engine.persistTokenBucket()
+			if err := engine.persistTokenBucket(); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -113,17 +116,21 @@ func (engine *Engine) recover() error {
 	}
 
 	for _, r := range records {
+		var err error
 		switch r.OpType {
 		case enums.OpTypeDel:
-			engine.lsm.Put(r.Key, nil, r.SeqId, enums.OpTypeDel)
+			err = engine.lsm.Put(r.Key, nil, r.SeqId, enums.OpTypeDel)
 		case enums.OpTypePut:
-			engine.lsm.Put(r.Key, r.Value, r.SeqId, enums.OpTypePut)
+			err = engine.lsm.Put(r.Key, r.Value, r.SeqId, enums.OpTypePut)
 		case enums.OpTypeMerge:
-			engine.lsm.Put(r.Key, r.Value, r.SeqId, enums.OpTypeMerge)
+			err = engine.lsm.Put(r.Key, r.Value, r.SeqId, enums.OpTypeMerge)
 		case enums.OpTypeRangeDel:
-			engine.lsm.Put(r.Key, r.Value, r.SeqId, enums.OpTypeRangeDel)
+			err = engine.lsm.Put(r.Key, r.Value, r.SeqId, enums.OpTypeRangeDel)
 		default:
-			return fmt.Errorf("unknown op type: %v", r.OpType)
+			return apperr.New(apperr.CodeCorruption, "engine.recover", "unknown op type: %v", r.OpType)
+		}
+		if err != nil {
+			return apperr.Wrapf(apperr.CodeInternal, "engine.recover", err, "replaying sequence %d", r.SeqId)
 		}
 		if r.SeqId > maxSeq {
 			maxSeq = r.SeqId
@@ -137,37 +144,46 @@ func (engine *Engine) recover() error {
 	return nil
 }
 
-func (engine *Engine) Put(key []byte, value []byte) {
+func (engine *Engine) Put(key []byte, value []byte) error {
 	if merge.IsProbKey(key) {
-		return
+		return apperr.New(apperr.CodeInvalidArgument, "engine.Put", "key is reserved for probabilistic structures")
 	}
 
 	if err := engine.checkRateLimit(); err != nil {
-		fmt.Println(err)
-		return
+		return err
 	}
 
 	if string(key) == token_bucket.InternalKey {
-		return
+		return apperr.New(apperr.CodeInvalidArgument, "engine.Put", "key is reserved by the engine")
 	}
 
 	seqId := engine.seqGen.Next()
-	engine.wal.Put(key, value, seqId, enums.OpTypePut)
-	engine.lsm.Put(key, value, seqId, enums.OpTypePut)
+	if err := engine.wal.Put(key, value, seqId, enums.OpTypePut); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "engine.Put", err)
+	}
+	if err := engine.lsm.Put(key, value, seqId, enums.OpTypePut); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "engine.Put", err)
+	}
 	engine.notifier.NotifyPut(key, value)
+	return nil
 }
 
-func (engine *Engine) PutWithTTL(key []byte, value []byte, ttl int64) {
+func (engine *Engine) PutWithTTL(key []byte, value []byte, ttl int64) error {
 	if merge.IsProbKey(key) {
-		return
+		return apperr.New(apperr.CodeInvalidArgument, "engine.PutWithTTL", "key is reserved for probabilistic structures")
 	}
 	seqId := engine.seqGen.Next()
-	engine.wal.Put(key, value, seqId, enums.OpTypePut)
+	if err := engine.wal.Put(key, value, seqId, enums.OpTypePut); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "engine.PutWithTTL", err)
+	}
 	if engine.inMemoryTTL {
 		engine.ttlJanitor.AddTTL(shared.TTLEntry{ExpiresAt: time.Now().UnixMilli() + ttl, Key: key})
 	}
-	engine.lsm.PutWithTTL(key, value, seqId, enums.OpTypePut, ttl)
+	if err := engine.lsm.PutWithTTL(key, value, seqId, enums.OpTypePut, ttl); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "engine.PutWithTTL", err)
+	}
 	engine.notifier.NotifyPut(key, value)
+	return nil
 }
 
 func (engine *Engine) Get(key []byte) ([]byte, bool, error) {
@@ -180,7 +196,7 @@ func (engine *Engine) Get(key []byte) ([]byte, bool, error) {
 	}
 
 	if string(key) == token_bucket.InternalKey {
-		return nil, false, fmt.Errorf("key not found")
+		return nil, false, apperr.New(apperr.CodeNotFound, "engine.Get", "key not found")
 	}
 
 	value, found, err := engine.lsm.Get(key)
@@ -192,35 +208,44 @@ func (engine *Engine) GetTTL(key []byte) (int64, bool, error) {
 	return value, found, err
 }
 
-func (engine *Engine) Delete(key []byte) {
+func (engine *Engine) Delete(key []byte) error {
 	if merge.IsProbKey(key) {
-		return
+		return apperr.New(apperr.CodeInvalidArgument, "engine.Delete", "key is reserved for probabilistic structures")
 	}
 	if err := engine.checkRateLimit(); err != nil {
-		fmt.Println(err)
-		return
+		return err
 	}
 	if string(key) == token_bucket.InternalKey {
-		return
+		return apperr.New(apperr.CodeInvalidArgument, "engine.Delete", "key is reserved by the engine")
 	}
 
 	if config.GetSettings().Debug {
 		fmt.Printf("\nDeleting key %s\n", string(key))
 	}
 	seqId := engine.seqGen.Next()
-	engine.wal.Put(key, nil, seqId, enums.OpTypeDel)
-	engine.lsm.Put(key, nil, seqId, enums.OpTypeDel)
+	if err := engine.wal.Put(key, nil, seqId, enums.OpTypeDel); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "engine.Delete", err)
+	}
+	if err := engine.lsm.Put(key, nil, seqId, enums.OpTypeDel); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "engine.Delete", err)
+	}
 	engine.notifier.NotifyDelete(key)
+	return nil
 }
 
-func (engine *Engine) RangeDelete(startKey []byte, endKey []byte) {
+func (engine *Engine) RangeDelete(startKey []byte, endKey []byte) error {
 	if merge.IsProbKey(startKey) || merge.IsProbKey(endKey) {
-		return
+		return apperr.New(apperr.CodeInvalidArgument, "engine.RangeDelete", "key is reserved for probabilistic structures")
 	}
 	seqId := engine.seqGen.Next()
-	engine.wal.Put(startKey, endKey, seqId, enums.OpTypeRangeDel)
-	engine.lsm.Put(startKey, endKey, seqId, enums.OpTypeRangeDel)
+	if err := engine.wal.Put(startKey, endKey, seqId, enums.OpTypeRangeDel); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "engine.RangeDelete", err)
+	}
+	if err := engine.lsm.Put(startKey, endKey, seqId, enums.OpTypeRangeDel); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "engine.RangeDelete", err)
+	}
 	engine.notifier.NotifyDeleteRange(startKey, endKey)
+	return nil
 }
 
 func (engine *Engine) Close() error {
@@ -228,26 +253,26 @@ func (engine *Engine) Close() error {
 		engine.ttlJanitor.Stop()
 	}
 	//wal finish write
-	err := engine.lsm.Finish()
-	if err != nil {
-		return err
+	if err := engine.lsm.Finish(); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "engine.Close", err)
 	}
 	return nil
 }
 
-func (engine *Engine) MemtableFlushed(maxFlushedSeqId uint64) {
+func (engine *Engine) MemtableFlushed(maxFlushedSeqId uint64) error {
 	if err := engine.wal.MemtableFlushed(maxFlushedSeqId); err != nil {
-		panic(err)
+		return apperr.Wrap(apperr.CodeInternal, "engine.MemtableFlushed", err)
 	}
+	return nil
 }
 
 func (engine *Engine) ClearAll(forBackup bool) error {
 	if err := engine.lsm.ClearAll(); err != nil {
-		return fmt.Errorf("clear-all: lsm clear failed: %w", err)
+		return apperr.Wrapf(apperr.CodeInternal, "engine.ClearAll", err, "lsm clear failed")
 	}
 
 	if err := engine.wal.ClearAll(!forBackup); err != nil {
-		return fmt.Errorf("clear-all: wal clear failed: %w", err)
+		return apperr.Wrapf(apperr.CodeInternal, "engine.ClearAll", err, "wal clear failed")
 	}
 
 	if err := clearDataDir(config.GetSettings().SavePath); err != nil {
@@ -264,14 +289,14 @@ func (engine *Engine) ClearAll(forBackup bool) error {
 func clearDataDir(dataDir string) error {
 	entries, err := os.ReadDir(dataDir)
 	if err != nil {
-		return err
+		return apperr.Wrap(apperr.CodeInternal, "engine.clearDataDir", err)
 	}
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dataDir, entry.Name())); err != nil {
-			return err
+			return apperr.Wrap(apperr.CodeInternal, "engine.clearDataDir", err)
 		}
 	}
 	return nil

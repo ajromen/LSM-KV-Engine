@@ -38,6 +38,7 @@ func handleCreateBackup(engine *core.Engine, parts []string) {
 		id, err := engine.CreateBackup(config.GetSettings().Backup.Type)
 		if err != nil {
 			PrintError(fmt.Sprint("Create backup failed: ", err.Error()))
+			return
 		}
 		PrintSuccess(fmt.Sprintf("Created backup %s", id))
 		return
@@ -56,6 +57,7 @@ func handleCreateBackup(engine *core.Engine, parts []string) {
 	id, err := engine.CreateBackup(backupType)
 	if err != nil {
 		PrintError(fmt.Sprint("Create backup failed: ", err.Error()))
+		return
 	}
 	PrintSuccess(fmt.Sprintf("Created backup %s", id))
 }

@@ -90,7 +90,10 @@ func handleExpire(engine *core.Engine, parts []string) {
 			return
 		}
 
-		engine.PutWithTTL([]byte(key), val, ttl)
+		if err := engine.PutWithTTL([]byte(key), val, ttl); err != nil {
+			PrintError(fmt.Sprintf("error setting TTL for '%s': %v", key, err))
+			return
+		}
 	}
 
 	PrintSuccess(fmt.Sprintf("Expire set for %d keys (%dms)", len(keys), ttl))

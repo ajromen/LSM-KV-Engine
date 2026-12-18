@@ -6,6 +6,8 @@ import (
 	"math/bits"
 	"os"
 	"sort"
+
+	"github.com/ajromen/LSM-KV-Engine/pkg/apperr"
 )
 
 // candidate represents a potential dictionary entry with frequency tracking
@@ -154,7 +156,7 @@ func (ade *AdaptiveEncoder) Decode(encoded []byte) ([]byte, error) {
 		idx &= 1<<ade.bitWidth - 1
 	}
 	if idx >= uint64(len(ade.keys)) {
-		panic("decoded index out of range")
+		return nil, apperr.New(apperr.CodeCorruption, "adaptive.Decode", "decoded index %d is out of range", idx)
 	}
 	return ade.keys[idx], nil
 }

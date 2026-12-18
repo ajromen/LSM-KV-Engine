@@ -48,3 +48,11 @@ func (it *PrefixIterator) Value() Entry {
 func (it *PrefixIterator) Current() Entry {
 	return it.rangeIterator.Current()
 }
+
+// Err reports unsupported operations from the wrapped range iterator.
+func (it *PrefixIterator) Err() error {
+	if it == nil || it.rangeIterator == nil {
+		return nil
+	}
+	return it.rangeIterator.Err()
+}

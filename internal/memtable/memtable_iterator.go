@@ -65,9 +65,12 @@ func (r *RawSingleMemtableIterator) Value() MemtableEntry {
 	return r.it.Value()
 }
 
+func (r *RawSingleMemtableIterator) Err() error { return iterator.ErrOf(r.it) }
+
 // SingleMemtableIterator adds lsm semantics on top of a raw single memtable iterator
 // lsm semantics -> filtering keys -> removing duplicates and skipping tombstones
 type SingleMemtableIterator struct {
+	iterator.Unsupported
 	rawIt           *RawSingleMemtableIterator
 	current         *MemtableEntry
 	valid           bool
@@ -95,9 +98,9 @@ func (s *SingleMemtableIterator) SeekToFirst() {
 	s.advanceToNextUnique(nil)
 }
 
-// SeekToLast not implemented
+// SeekToLast records an unsupported-operation error; forward-only iterator.
 func (s *SingleMemtableIterator) SeekToLast() {
-	panic("SeekToLast not implemented")
+	s.Fail("SingleMemtableIterator.SeekToLast")
 }
 
 // Seek moves the iterator to first valid entry >= key
@@ -116,9 +119,19 @@ func (s *SingleMemtableIterator) Next() {
 	s.advanceToNextUnique(prevKey)
 }
 
-// Prev not implemented
+// Prev records an unsupported-operation error; forward-only iterator.
 func (s *SingleMemtableIterator) Prev() {
-	panic("Prev not implemented")
+	s.Fail("SingleMemtableIterator.Prev")
+}
+
+func (s *SingleMemtableIterator) Err() error {
+	if err := s.Unsupported.Err(); err != nil {
+		return err
+	}
+	if s.rawIt == nil {
+		return nil
+	}
+	return s.rawIt.Err()
 }
 
 // Key returns current entry.
@@ -344,11 +357,24 @@ func (i *RawIterator) Value() MemtableEntry {
 	return *i.current
 }
 
+func (i *RawIterator) Err() error {
+	if i == nil || i.structure == nil {
+		return nil
+	}
+	for _, it := range i.structure.Iterators() {
+		if err := iterator.ErrOf(it); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // MergedMemtableIterator -> final lsm-level iterator linked to memtable L0
 // removes tombstones and duplicates across all instances of memtables
 // when we want all entries without duplicates and deleted versions we just iterate over memtables using this iterator
 // one of the most important parts of the system
 type MergedMemtableIterator struct {
+	iterator.Unsupported
 	rawIterator     *RawIterator
 	current         *MemtableEntry
 	prevKey         []byte
@@ -412,9 +438,16 @@ func (m *MergedMemtableIterator) Next() {
 	m.advance()
 }
 
-// Prev not implemented
+// Prev records an unsupported-operation error; forward-only iterator.
 func (m *MergedMemtableIterator) Prev() {
-	panic("Prev not implemented")
+	m.Fail("MergedMemtableIterator.Prev")
+}
+
+func (m *MergedMemtableIterator) Err() error {
+	if err := m.Unsupported.Err(); err != nil {
+		return err
+	}
+	return m.rawIterator.Err()
 }
 
 // advance applies final LSM filtering

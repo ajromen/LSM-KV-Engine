@@ -6,8 +6,9 @@ type DictDeltaEncoder struct {
 }
 
 func NewDictDeltaEncoder(restartInterval int) *DictDeltaEncoder {
+	dictEnc, _ := NewDictEncoder(nil)
 	return &DictDeltaEncoder{
-		dictEncoder:  NewDictEncoder(nil),
+		dictEncoder:  dictEnc,
 		deltaEncoder: NewDeltaEncoderInt(restartInterval),
 	}
 }
@@ -39,7 +40,11 @@ func (e *DictDeltaEncoder) SerializeDictionary() []byte {
 
 // LoadDictionary loads dictionary from bytes
 func (e *DictDeltaEncoder) LoadDictionary(buf []byte) error {
-	e.dictEncoder = NewDictEncoder(buf)
+	dictEnc, err := NewDictEncoder(buf)
+	if err != nil {
+		return err
+	}
+	e.dictEncoder = dictEnc
 	return nil
 }
 

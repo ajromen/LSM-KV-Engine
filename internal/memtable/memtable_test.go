@@ -18,7 +18,14 @@ var allTypes = []enums.MemTableType{enums.BTreeMemTable, enums.SkiplistMemTable,
 func newMemtable(t *testing.T, mt enums.MemTableType, maxEntries int, maxBytes uint64, handler func([]MemtableEntry, []MemtableEntry)) *MemtableManager {
 	t.Helper()
 	factory := NewFactory(config.GetSettings().Memtable)
-	return NewMemtableManager(5, 1, factory, handler)
+	var flushHandler func([]MemtableEntry, []MemtableEntry) error
+	if handler != nil {
+		flushHandler = func(entries []MemtableEntry, rangeDelEntries []MemtableEntry) error {
+			handler(entries, rangeDelEntries)
+			return nil
+		}
+	}
+	return NewMemtableManager(5, 1, factory, flushHandler)
 }
 
 // ============================================================
@@ -107,7 +114,10 @@ func TestOlderSeqIdDoesNotOverwrite(t *testing.T) {
 // ============================================================
 
 func TestTombstoneHidesEntry(t *testing.T) {
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	cfg.Memtable.MemtableMaxEntries = 100
 	cfg.Memtable.MemtableMaxSizeBytes = 1 << 20
 	config.TESTSetSettings(cfg)
@@ -127,7 +137,10 @@ func TestTombstoneHidesEntry(t *testing.T) {
 }
 
 func TestDeleteHidesEntry(t *testing.T) {
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	cfg.Memtable.MemtableMaxEntries = 100
 	cfg.Memtable.MemtableMaxSizeBytes = 1 << 20
 	config.TESTSetSettings(cfg)
@@ -370,8 +383,12 @@ func TestConcurrency(t *testing.T) {
 	var flushedEntries []MemtableEntry
 	flushCount := 0
 
-	factory := NewFactory(config.NewDefaultConfig().Memtable)
-	memManager := NewMemtableManager(5, 0, factory, func(entries []MemtableEntry, rangeDelEntries []MemtableEntry) {
+	defaultCfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
+	factory := NewFactory(defaultCfg.Memtable)
+	memManager := NewMemtableManager(5, 0, factory, func(entries []MemtableEntry, rangeDelEntries []MemtableEntry) error {
 		mu.Lock()
 		flushCount++
 		current := flushCount
@@ -379,6 +396,7 @@ func TestConcurrency(t *testing.T) {
 		flushedEntries = append(flushedEntries, rangeDelEntries...)
 		mu.Unlock()
 		t.Logf(">>> flush #%d done — %d entries, %d rangeDels", current, len(entries), len(rangeDelEntries))
+		return nil
 	})
 
 	const numWriters = 5
@@ -461,14 +479,17 @@ func TestMemtableLifecycle(t *testing.T) {
 		MemtableMaxSizeBytes: 1 << 20,
 		MemtableMaxEntries:   3,
 	}
-	conf := config.NewDefaultConfig()
+	conf, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	conf.Memtable = cfg
 	config.TESTSetSettings(conf)
 	factory := NewFactory(cfg)
 
 	wg.Add(1)
 
-	mem := NewMemtableManager(5, 0, factory, func(entries []MemtableEntry, rangeDelEntries []MemtableEntry) {
+	mem := NewMemtableManager(5, 0, factory, func(entries []MemtableEntry, rangeDelEntries []MemtableEntry) error {
 		fmt.Println("=== FLUSH START ===")
 		for _, e := range entries {
 			fmt.Printf("flush: key=%s value=%s seqId=%d tomb=%v\n",
@@ -479,6 +500,7 @@ func TestMemtableLifecycle(t *testing.T) {
 		mu.Unlock()
 		fmt.Println("=== FLUSH END ===")
 		wg.Done()
+		return nil
 	})
 	fmt.Println("=== PUT PHASE ===")
 	mem.Put([]byte("a"), []byte("1"), 10, enums.OpTypePut)

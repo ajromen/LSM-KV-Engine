@@ -21,7 +21,10 @@ func handleDataRaw(engine *core.Engine, parts []string) {
 		return
 	}
 
-	engine.DataRaw(indx)
+	if err := engine.DataRaw(indx); err != nil {
+		PrintError(fmt.Sprint("dataraw:", err))
+		return
+	}
 }
 
 func handlePrintWal(engine *core.Engine) {

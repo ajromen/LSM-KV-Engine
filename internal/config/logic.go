@@ -12,9 +12,16 @@ import (
 )
 
 func LoadConfig(flags *flags.FLags) error {
-	cfg := NewDefaultConfig()
+	cfg, err := NewDefaultConfig()
+	if err != nil {
+		return err
+	}
 	debug := flags.Debug != nil && *flags.Debug
-	conFile := path.Join(getDefaultConfigPath(), configFileName)
+	defaultConfigDir, err := getDefaultConfigPath()
+	if err != nil {
+		return err
+	}
+	conFile := path.Join(defaultConfigDir, configFileName)
 
 	if flags.CreateDefaultConfig != nil {
 		data, err := json.MarshalIndent(cfg, "", "	")
@@ -41,7 +48,7 @@ func LoadConfig(flags *flags.FLags) error {
 			}
 		}
 	}
-	err := cfg.applyFlags(flags)
+	err = cfg.applyFlags(flags)
 	if err != nil {
 		return err
 	}

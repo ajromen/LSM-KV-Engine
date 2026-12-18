@@ -15,7 +15,10 @@ import (
 func setupTest(t *testing.T) (string, string) {
 	dataDir := t.TempDir()
 	backupDir := t.TempDir()
-	cfg := config.NewDefaultConfig()
+	cfg, err := config.NewDefaultConfig()
+	if err != nil {
+		t.Fatalf("NewDefaultConfig: %v", err)
+	}
 	cfg.SavePath = dataDir
 	cfg.Backup.SaveDirectory = backupDir
 	config.TESTSetSettings(cfg)
@@ -50,7 +53,10 @@ func TestFullBackup(t *testing.T) {
 	walManifest := fakeWALManifest(t)
 	restoreDir := t.TempDir()
 
-	fb := NewFullBackup(nil)
+	fb, err := NewFullBackup(nil)
+	if err != nil {
+		t.Fatalf("NewFullBackup: %v", err)
+	}
 	if err := fb.Backup(manifest, walManifest); err != nil {
 		t.Fatalf("Backup: %v", err)
 	}
@@ -79,13 +85,19 @@ func TestIncrementalBackup(t *testing.T) {
 	restoreDir := t.TempDir()
 	walManifest := fakeWALManifest(t)
 
-	fb := NewFullBackup(nil)
+	fb, err := NewFullBackup(nil)
+	if err != nil {
+		t.Fatalf("NewFullBackup: %v", err)
+	}
 	if err := fb.Backup(fakeManifest(t, dataDir, []string{"L0_000000.sst"}), walManifest); err != nil {
 		t.Fatalf("full Backup: %v", err)
 	}
 
 	var base IBackup = fb
-	ib := NewIncrementalBackup(nil, &base)
+	ib, err := NewIncrementalBackup(nil, &base)
+	if err != nil {
+		t.Fatalf("NewIncrementalBackup: %v", err)
+	}
 	manifest2 := fakeManifest(t, dataDir, []string{"L0_000000.sst", "L0_000001.sst"})
 	if err := ib.Backup(manifest2, walManifest); err != nil {
 		t.Fatalf("incremental Backup: %v", err)
@@ -111,7 +123,10 @@ func TestIncrementalBackup(t *testing.T) {
 
 func TestIncrementalBackup_NoBase_ReturnsError(t *testing.T) {
 	_, _ = setupTest(t)
-	ib := NewIncrementalBackup(nil, nil)
+	ib, err := NewIncrementalBackup(nil, nil)
+	if err != nil {
+		t.Fatalf("NewIncrementalBackup: %v", err)
+	}
 	if err := ib.Restore(t.TempDir()); err == nil {
 		t.Error("expected error with no base")
 	}
@@ -123,7 +138,10 @@ func TestCheckpoint(t *testing.T) {
 	manifest := fakeManifest(t, dataDir, []string{"L0_000000.sst"})
 	walManifest := fakeWALManifest(t)
 
-	cp := NewCheckpoint(nil)
+	cp, err := NewCheckpoint(nil)
+	if err != nil {
+		t.Fatalf("NewCheckpoint: %v", err)
+	}
 	if err := cp.Backup(manifest, walManifest); err != nil {
 		t.Fatalf("Backup: %v", err)
 	}
